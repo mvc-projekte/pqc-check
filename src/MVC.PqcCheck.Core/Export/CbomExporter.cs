@@ -46,10 +46,19 @@ public static class CbomExporter
         _ => "other",
     };
 
+    private static string QsWert(QuantumSafe q) => q switch
+    {
+        QuantumSafe.Ja => "Ja",
+        QuantumSafe.Nein => "Nein",
+        _ => "-",
+    };
+
     private static string Iso(DateTime? d) => d is null ? "" : d.Value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ");
 
     public static string Render(CheckResult result)
     {
+        // Lesbare Texte (Fundstellen, Name der Inventur) in der Sprache der Befunde
+        using var _ = L.Use(result.Meta.Sprache);
         var components = new JsonArray();
         var algRefs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var keyRefs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -104,7 +113,8 @@ public static class CbomExporter
 
         JsonArray Props(CryptoAsset a)
         {
-            var p = new JsonArray(new JsonObject { ["name"] = "mvc:quantensicher", ["value"] = a.Quantensicher.Text() });
+            // Wert maschinenlesbar und in beiden Sprachen gleich (wie bisher „Ja“/„Nein“/„-“)
+            var p = new JsonArray(new JsonObject { ["name"] = "mvc:quantensicher", ["value"] = QsWert(a.Quantensicher) });
             if (a.Count > 1) p.Add(new JsonObject { ["name"] = "mvc:anzahl", ["value"] = a.Count.ToString() });
             return p;
         }
@@ -169,7 +179,7 @@ public static class CbomExporter
                     }
                     ((JsonArray)ev["occurrences"]!).Add(new JsonObject
                     {
-                        ["location"] = a.Count > 1 ? $"{a.Location}: {a.Name} ({a.Count} Stück)" : $"{a.Location}: {a.Name}",
+                        ["location"] = a.Count > 1 ? L.T($"{a.Location}: {a.Name} ({a.Count} Stück)", $"{a.Location}: {a.Name} ({a.Count} certificates)") : $"{a.Location}: {a.Name}",
                     });
                     break;
                 }
@@ -199,7 +209,7 @@ public static class CbomExporter
                 {
                     ["type"] = "data",
                     ["bom-ref"] = "inventory",
-                    ["name"] = $"Kryptografie-Inventur {result.Meta.Kunde}",
+                    ["name"] = L.T($"Kryptografie-Inventur {result.Meta.Kunde}", $"Cryptography inventory {result.Meta.Kunde}"),
                 },
             },
             ["components"] = components,

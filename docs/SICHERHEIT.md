@@ -1,3 +1,5 @@
+[English](SECURITY-REVIEW.md) | **Deutsch**
+
 # Sicherheitsprüfung MVC PQC-Check
 
 | | |
@@ -73,6 +75,14 @@ Neue Teile in 0.3.0 wurden nach denselben Regeln geprüft:
 | Option „ohne Namen“ | Ersetzt nur Dienstkonten und Zertifikatinhaber/Antragsteller. Server-, CA-, Vorlagen- und Kundennamen sowie der prüfende Benutzer und Rechner bleiben im Bericht. |
 | Neue LDAP-Abfragen | Attributname zur schemaIDGUID (Filter mit maskierten Bytes) und SID der Stammdomäne – nur lesend. |
 | „Ausgestellte Zertifikate“ standardmäßig aus | Der Bereich liest mit `certutil -view` die ganze CA-Datenbank und schreibt die Namen aller Zertifikatinhaber in den Bericht. Er läuft nur noch, wenn er eingeschaltet wird (Kontrollkästchen, `--mit-zertifikate`, `Zertifikate` oder `Alle` in `--pruefungen`). Weniger Last auf der CA, weniger personenbezogene Daten im Bericht. |
+
+## Nachprüfung 0.5.0
+
+| Teil | Ergebnis |
+|---|---|
+| Sprache (Deutsch/Englisch) | Neue Eingabe ist nur der Parameter `--sprache`/`--language`; erlaubt sind feste Werte (de, en und Schreibweisen davon), alles andere endet mit Rückgabewert 3. Sonst entscheidet die Anzeigesprache von Windows. Keine neuen Dateien, Verbindungen oder Rechte. |
+| Berichte | Der Bericht wird in der Sprache der Prüfung geschrieben; Maskierung (HTML, CSV, Excel) unverändert. Dateinamen, JSON-Felder und -Werte sowie CBOM sind in beiden Sprachen gleich, damit Auswertungen nicht von der Sprache abhängen. |
+| Logik an Texten | Stellen, die Befunde am Text wiedererkennen (Fahrplan, „Gruppe prüfen“, Tabellen im Bericht), nutzen gemeinsame zweisprachige Texte; Tests prüfen, dass der Fahrplan in beiden Sprachen gleich viele Einträge hat. |
 
 ## Verbleibendes Restrisiko
 

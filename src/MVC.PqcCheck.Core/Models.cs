@@ -66,7 +66,7 @@ public static class Pruefbereiche
         {
             // nur benannte Bereiche, keine Zahlen („4“), die Enum.TryParse sonst annimmt
             if (int.TryParse(part, out _) || !Enum.TryParse<CheckAreas>(part, true, out var a) || a == CheckAreas.None)
-                throw new ArgumentException($"Unbekannte Prüfung: {part} (erlaubt: {Erlaubt})");
+                throw new ArgumentException(L.T($"Unbekannte Prüfung: {part} (erlaubt: {Erlaubt})", $"Unknown check: {part} (allowed: {Erlaubt})"));
             areas |= a;
         }
         return areas == CheckAreas.None ? CheckAreas.Standard : areas;
@@ -78,23 +78,26 @@ public static class Pruefbereiche
             .Where(a => areas.HasFlag(a)));
 }
 
+/// <summary>Namen der Prüfbereiche in der aktuellen Sprache (stehen im Befund und im Bericht).</summary>
 public static class Bereich
 {
-    public const string Zertifizierungsstelle = "Zertifizierungsstelle";
-    public const string Vorlagen = "Zertifikatvorlagen";
-    public const string Zertifikate = "Ausgestellte Zertifikate";
-    public const string Kerberos = "Kerberos";
-    public const string Tls = "TLS-Endpunkte";
-    public const string Lokal = "Dieser Rechner";
-    public const string Iis = "IIS (dieser Server)";
+    public static string Zertifizierungsstelle => L.T("Zertifizierungsstelle", "Certification authority");
+    public static string Vorlagen => L.T("Zertifikatvorlagen", "Certificate templates");
+    public static string Zertifikate => L.T("Ausgestellte Zertifikate", "Issued certificates");
+    public static string Kerberos => "Kerberos";
+    public static string Tls => L.T("TLS-Endpunkte", "TLS endpoints");
+    public static string Lokal => L.T("Dieser Rechner", "This computer");
+    public static string Iis => L.T("IIS (dieser Server)", "IIS (this server)");
 
-    public static readonly string[] Reihenfolge = [Zertifizierungsstelle, Vorlagen, Zertifikate, Kerberos, Tls, Lokal, Iis];
+    public static string[] Reihenfolge => [Zertifizierungsstelle, Vorlagen, Zertifikate, Kerberos, Tls, Lokal, Iis];
 }
 
 /// <summary>Was das Programm bewusst nicht prüft – steht fest in jedem Bericht, damit ein sauberer Bericht nicht mehr verspricht, als geprüft wurde.</summary>
 public static class Grenzen
 {
-    public static readonly string[] NichtTeilDerPruefung =
+    public static string[] NichtTeilDerPruefung => L.En ? Englisch : Deutsch;
+
+    private static readonly string[] Deutsch =
     [
         "ESC5: Rechte auf PKI-Objekte im AD (Container, CA-Computerkonto)",
         "ESC7: Verwaltungsrechte an der CA (ManageCA, ManageCertificates)",
@@ -106,18 +109,38 @@ public static class Grenzen
         "Größe von Gruppen (Mitglieder werden nicht aufgelöst; große Gruppen im Profil benennen)",
         "Für eine vollständige AD-CS-Sicherheitsprüfung eignen sich zusätzlich Locksmith oder Certipy",
     ];
+
+    private static readonly string[] Englisch =
+    [
+        "ESC5: permissions on PKI objects in AD (containers, CA computer account)",
+        "ESC7: administrative permissions on the CA (ManageCA, ManageCertificates)",
+        "ESC9/ESC10: certificate mapping to accounts (StrongCertificateBindingEnforcement)",
+        "ESC13: issuance policies linked to groups; ESC15: version 1 templates with application policies; ESC16: security extension on the CA",
+        "Extended Protection (EPA) of web enrollment over HTTPS and enrollment agent restrictions on the CA",
+        "TLS: only the negotiated parameters and TLS 1.0/1.1 – not all cipher suites, SSL 3.0 not separately, no ML-KEM per endpoint, no STARTTLS services",
+        "Only the current domain: further domains and trusting forests, settings of an offline root CA",
+        "Size of groups (members are not resolved; name large groups in the profile)",
+        "For a complete AD CS security assessment, use Locksmith or Certipy in addition",
+    ];
 }
 
 public static class EnumText
 {
     public static string Text(this QuantumSafe q) => q switch
     {
-        QuantumSafe.Ja => "Ja",
-        QuantumSafe.Nein => "Nein",
+        QuantumSafe.Ja => L.T("Ja", "Yes"),
+        QuantumSafe.Nein => L.T("Nein", "No"),
         _ => "-",
     };
 
-    public static string Text(this Rating r) => r == Rating.NichtGeprueft ? "Nicht geprüft" : r.ToString();
+    public static string Text(this Rating r) => r switch
+    {
+        Rating.NichtGeprueft => L.T("Nicht geprüft", "Not checked"),
+        Rating.Kritisch => L.T("Kritisch", "Critical"),
+        Rating.Handeln => L.T("Handeln", "Action"),
+        Rating.Hinweis => L.T("Hinweis", "Note"),
+        _ => r.ToString(),
+    };
 
     /// <summary>
     /// Schwerste Bewertung für Tabellenzeilen: Kritisch geht vor „Nicht geprüft“ (ein belegter kritischer Befund darf nicht
@@ -179,6 +202,9 @@ public sealed class CheckMeta
     public string Pruefungen { get; set; } = "";
     public int DauerSekunden { get; set; }
     public string Domaene { get; set; } = "";
+
+    /// <summary>Sprache, in der die Befunde erzeugt wurden; der Bericht wird in derselben Sprache geschrieben.</summary>
+    public Language Sprache { get; set; } = L.Current;
 }
 
 public sealed class CheckResult
@@ -204,15 +230,21 @@ public sealed class CheckResult
 
     /// <summary>Befunde, deren Schwere von einer Gruppe abhängt, deren Größe das Programm nicht kennt.</summary>
     public int UngeklaerteGruppen => Findings.Count(f => f.Bewertung >= Rating.Handeln && f.Bewertung != Rating.NichtGeprueft
-        && f.Pruefung.EndsWith("prüfen", StringComparison.Ordinal));
+        && Texte.IstGruppePruefen(f.Pruefung));
 
     /// <summary>Gesamturteil in einem Satz – nie „in Ordnung“, wenn etwas nicht geprüft werden konnte.</summary>
-    public string Gesamturteil => GesamturteilKern + (UngeklaerteGruppen > 0 ? $" · {UngeklaerteGruppen} Befunde mit ungeklärter Gruppe – prüfen" : "");
+    public string Gesamturteil => GesamturteilKern + (UngeklaerteGruppen > 0
+        ? L.T($" · {UngeklaerteGruppen} Befunde mit ungeklärter Gruppe – prüfen", $" · {UngeklaerteGruppen} findings with an unresolved group – review")
+        : "");
 
     private string GesamturteilKern =>
-        Count(Rating.Kritisch) > 0 ? $"Kritische Befunde ({Count(Rating.Kritisch)})" + (Vollstaendig ? "" : $" – außerdem nicht vollständig geprüft ({Count(Rating.NichtGeprueft)} Prüfungen ausgefallen)")
-        : !Vollstaendig ? $"Nicht vollständig geprüft – {Count(Rating.NichtGeprueft)} Prüfungen konnten nicht ausgeführt werden"
-        : "Keine kritischen Befunde in den geprüften Bereichen";
+        Count(Rating.Kritisch) > 0
+            ? L.T($"Kritische Befunde ({Count(Rating.Kritisch)})", $"Critical findings ({Count(Rating.Kritisch)})")
+              + (Vollstaendig ? "" : L.T($" – außerdem nicht vollständig geprüft ({Count(Rating.NichtGeprueft)} Prüfungen ausgefallen)",
+                                         $" – also not completely checked ({Count(Rating.NichtGeprueft)} checks failed)"))
+        : !Vollstaendig ? L.T($"Nicht vollständig geprüft – {Count(Rating.NichtGeprueft)} Prüfungen konnten nicht ausgeführt werden",
+                              $"Not completely checked – {Count(Rating.NichtGeprueft)} checks could not be run")
+        : L.T("Keine kritischen Befunde in den geprüften Bereichen", "No critical findings in the checked areas");
 }
 
 /// <summary>Kundenprofil (wird als JSON gespeichert).</summary>
@@ -252,7 +284,7 @@ public static class AppInfo
 
 internal static class Fmt
 {
-    public static string Date(DateTime? d) => d is null ? "" : d.Value.ToString("dd.MM.yyyy");
+    public static string Date(DateTime? d) => d is null ? "" : d.Value.ToString(L.En ? "yyyy-MM-dd" : "dd.MM.yyyy");
 
     public static string Key(string keyAlg, int? keySize) =>
         keyAlg.StartsWith("ML-DSA", StringComparison.OrdinalIgnoreCase) || keySize is null or 0 ? keyAlg : $"{keyAlg} {keySize}";
