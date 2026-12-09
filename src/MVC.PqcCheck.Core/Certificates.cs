@@ -94,7 +94,8 @@ public sealed record KeyRating(Rating Bewertung, string Begruendung, string Empf
 /// <summary>Bewertung von Schlüssel, Signatur und Laufzeit in leichter Sprache.</summary>
 public static class KeyRater
 {
-    public const string PqcTipp = "Mittelfristig auf quantensicheres Verfahren (ML-DSA) umstellen – Ziel 2030.";
+    public static string PqcTipp => L.T("Mittelfristig auf quantensicheres Verfahren (ML-DSA) umstellen – Ziel 2030.",
+        "Migrate to a quantum-safe algorithm (ML-DSA) in the medium term – target 2030.");
 
     public static KeyRating Evaluate(
         string keyAlg,
@@ -117,14 +118,14 @@ public static class KeyRater
             if (isRoot)
             {
                 ratings.Add(Rating.Hinweis);
-                reasons.Add($"Signatur mit {sigAlg} (bei Root-CA weniger kritisch)");
-                tips.Add("Bei der nächsten Erneuerung SHA-256 oder besser verwenden.");
+                reasons.Add(L.T($"Signatur mit {sigAlg} (bei Root-CA weniger kritisch)", $"Signature with {sigAlg} (less critical for a root CA)"));
+                tips.Add(L.T("Bei der nächsten Erneuerung SHA-256 oder besser verwenden.", "Use SHA-256 or better at the next renewal."));
             }
             else
             {
                 ratings.Add(Rating.Kritisch);
-                reasons.Add($"Veraltete Signatur {sigAlg}");
-                tips.Add("Zertifikat mit SHA-256 oder besser neu ausstellen.");
+                reasons.Add(L.T($"Veraltete Signatur {sigAlg}", $"Outdated signature {sigAlg}"));
+                tips.Add(L.T("Zertifikat mit SHA-256 oder besser neu ausstellen.", "Reissue the certificate with SHA-256 or better."));
             }
         }
 
@@ -134,14 +135,14 @@ public static class KeyRater
             if (size is > 0 and < 2048)
             {
                 ratings.Add(Rating.Kritisch);
-                reasons.Add($"RSA-Schlüssel nur {size} Bit");
-                tips.Add("Neu ausstellen mit mindestens 3072 Bit.");
+                reasons.Add(L.T($"RSA-Schlüssel nur {size} Bit", $"RSA key only {size} bits"));
+                tips.Add(L.T("Neu ausstellen mit mindestens 3072 Bit.", "Reissue with at least 3072 bits."));
             }
             else if (size is >= 2048 and < 3072)
             {
                 ratings.Add(Rating.Hinweis);
-                reasons.Add($"RSA {size} Bit – heute noch sicher, BSI empfiehlt mindestens 3000 Bit");
-                tips.Add("Neue Zertifikate mit 3072 Bit ausstellen.");
+                reasons.Add(L.T($"RSA {size} Bit – heute noch sicher, BSI empfiehlt mindestens 3000 Bit", $"RSA {size} bits – still secure today, BSI recommends at least 3000 bits"));
+                tips.Add(L.T("Neue Zertifikate mit 3072 Bit ausstellen.", "Issue new certificates with 3072 bits."));
             }
             else if (size >= 3072)
             {
@@ -150,7 +151,7 @@ public static class KeyRater
             else
             {
                 ratings.Add(Rating.Info);
-                reasons.Add("Schlüssellänge unbekannt");
+                reasons.Add(L.T("Schlüssellänge unbekannt", "Key length unknown"));
             }
         }
         else if (keyAlg == "ECC")
@@ -158,7 +159,7 @@ public static class KeyRater
             if (size is > 0 and < 256)
             {
                 ratings.Add(Rating.Kritisch);
-                reasons.Add($"ECC-Schlüssel nur {size} Bit");
+                reasons.Add(L.T($"ECC-Schlüssel nur {size} Bit", $"ECC key only {size} bits"));
             }
             else
             {
@@ -172,7 +173,7 @@ public static class KeyRater
         else
         {
             ratings.Add(Rating.Info);
-            reasons.Add($"Unbekanntes Verfahren: {keyAlg}");
+            reasons.Add(L.T($"Unbekanntes Verfahren: {keyAlg}", $"Unknown algorithm: {keyAlg}"));
         }
 
         if (!skipExpiry && notAfter is { } na)
@@ -182,14 +183,14 @@ public static class KeyRater
             if (days < 0)
             {
                 ratings.Add(Rating.Kritisch);
-                reasons.Add("Zertifikat ist abgelaufen");
-                tips.Add("Erneuern oder entfernen.");
+                reasons.Add(L.T("Zertifikat ist abgelaufen", "Certificate has expired"));
+                tips.Add(L.T("Erneuern oder entfernen.", "Renew or remove."));
             }
             else if (days < warnDays)
             {
                 ratings.Add(Rating.Handeln);
-                reasons.Add($"Läuft in {days} Tagen ab");
-                tips.Add("Erneuerung einplanen.");
+                reasons.Add(L.T($"Läuft in {days} Tagen ab", $"Expires in {days} days"));
+                tips.Add(L.T("Erneuerung einplanen.", "Plan the renewal."));
             }
         }
 

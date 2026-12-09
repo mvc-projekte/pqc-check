@@ -1,4 +1,32 @@
-# Sicherheit
+# Security
+
+[Deutsch](#sicherheit-deutsch) below.
+
+## Reporting a vulnerability
+
+Please do **not** report vulnerabilities as a public issue, but confidentially via
+**GitHub → Security → "Report a vulnerability"** (Private Vulnerability Reporting).
+
+We confirm receipt within 5 working days and get back to you with an assessment.
+
+## Supported versions
+
+Security fixes are provided for the latest version only.
+
+## Principles of the program
+
+- **Read-only:** The program changes nothing in Active Directory, the certification authority, templates, certificates or the registry.
+- **No credentials:** No passwords are requested or stored. It runs with the rights of the signed-in user.
+- **No data sent outside:** No telemetry, no cloud. The report stays in the chosen output folder.
+- **Reports are confidential:** They describe weaknesses of the network. Store them only in protected folders and pass them on only encrypted.
+
+The results of the security review of the code are in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
+
+---
+
+<a id="sicherheit-deutsch"></a>
+
+# Sicherheit (Deutsch)
 
 ## Sicherheitslücken melden
 

@@ -29,7 +29,7 @@ internal sealed record WindowsInfo(string ProductName, string DisplayVersion, in
 /// </summary>
 internal static class WindowsCryptoInspector
 {
-    private const string B = Bereich.Lokal;
+    private static string B => Bereich.Lokal;
 
     [DllImport("bcrypt.dll", CharSet = CharSet.Unicode)]
     private static extern int BCryptOpenAlgorithmProvider(out IntPtr phAlgorithm, string pszAlgId, string? pszImplementation, uint dwFlags);
@@ -97,42 +97,48 @@ internal static class WindowsCryptoInspector
     {
         var findings = new List<Finding>();
         var assets = new List<CryptoAsset>();
-        var table = new ReportTable("Windows-Kryptografie", "Bereich", "Eintrag", "Wert", "Quantensicher");
+        var table = new ReportTable(L.T("Windows-Kryptografie", "Windows cryptography"), L.T("Bereich", "Area"), L.T("Eintrag", "Entry"), L.T("Wert", "Value"),
+            L.T("Quantensicher", "Quantum-safe"));
         var me = Environment.MachineName;
-        log("Prüfe Windows-Kryptografie (CNG, Schannel, Gruppenrichtlinien) ...");
+        log(L.T("Prüfe Windows-Kryptografie (CNG, Schannel, Gruppenrichtlinien) ...", "Checking Windows cryptography (CNG, Schannel, group policies) ..."));
 
         // 1) Windows-Version und Patchstand
         var w = WindowsInfo.Read();
-        findings.Add(new Finding(B, me, "Windows-Version und Patchstand", w.Text, Rating.Info));
+        findings.Add(new Finding(B, me, L.T("Windows-Version und Patchstand", "Windows version and patch level"), w.Text, Rating.Info));
         table.Add("Windows", "Version", w.Text, "-");
 
         // 2) PQC-Verfahren in CNG (direkt bei Windows nachgefragt)
-        var algs = new (string Id, string Text, bool Pqc)[]
+        // Text bleibt als Name in der CBOM unverändert, Anzeige steht in der Tabelle
+        var algs = new (string Id, string Text, string Anzeige, bool Pqc)[]
         {
-            ("ML-KEM", "ML-KEM (Schlüsselaustausch, FIPS 203)", true),
-            ("ML-DSA", "ML-DSA (Signatur, FIPS 204)", true),
-            ("SLH-DSA", "SLH-DSA (Signatur, FIPS 205)", true),
-            ("RSA", "RSA", false),
-            ("ECDH_P256", "ECDH P-256", false),
-            ("ECDSA_P256", "ECDSA P-256", false),
-            ("AES", "AES", false),
-            ("SHA256", "SHA-256", false),
-            ("SHA3-256", "SHA3-256", false),
+            ("ML-KEM", "ML-KEM (Schlüsselaustausch, FIPS 203)", L.T("ML-KEM (Schlüsselaustausch, FIPS 203)", "ML-KEM (key exchange, FIPS 203)"), true),
+            ("ML-DSA", "ML-DSA (Signatur, FIPS 204)", L.T("ML-DSA (Signatur, FIPS 204)", "ML-DSA (signature, FIPS 204)"), true),
+            ("SLH-DSA", "SLH-DSA (Signatur, FIPS 205)", L.T("SLH-DSA (Signatur, FIPS 205)", "SLH-DSA (signature, FIPS 205)"), true),
+            ("RSA", "RSA", "RSA", false),
+            ("ECDH_P256", "ECDH P-256", "ECDH P-256", false),
+            ("ECDSA_P256", "ECDSA P-256", "ECDSA P-256", false),
+            ("AES", "AES", "AES", false),
+            ("SHA256", "SHA-256", "SHA-256", false),
+            ("SHA3-256", "SHA3-256", "SHA3-256", false),
         };
         var avail = new Dictionary<string, bool>();
-        foreach (var (id, text, pqc) in algs)
+        foreach (var (id, text, anzeige, pqc) in algs)
         {
             var has = CngHas(id);
             avail[id] = has;
-            table.Add("CNG-Verfahren", text, has ? "verfügbar" : "nicht verfügbar", pqc ? (has ? "Ja" : "-") : "Nein");
+            table.Add(L.T("CNG-Verfahren", "CNG algorithm"), anzeige, has ? L.T("verfügbar", "available") : L.T("nicht verfügbar", "not available"),
+                pqc ? (has ? QuantumSafe.Ja.Text() : "-") : QuantumSafe.Nein.Text());
             if (has) assets.Add(new CryptoAsset("algorithm", text, $"{me}: Windows CNG", id));
         }
         var mlkem = avail["ML-KEM"];
         var mldsa = avail["ML-DSA"];
-        findings.Add(new Finding(B, me, "Windows kann ML-KEM und ML-DSA (CNG)",
-            $"ML-KEM: {(mlkem ? "ja" : "nein")} · ML-DSA: {(mldsa ? "ja" : "nein")}",
+        var ja = L.T("ja", "yes");
+        var nein = L.T("nein", "no");
+        findings.Add(new Finding(B, me, Texte.WindowsPqc,
+            $"ML-KEM: {(mlkem ? ja : nein)} · ML-DSA: {(mldsa ? ja : nein)}",
             mlkem && mldsa ? Rating.OK : Rating.Hinweis, mlkem && mldsa ? QuantumSafe.Ja : QuantumSafe.Nein,
-            mlkem && mldsa ? "" : "Windows 11 24H2/25H2 bzw. Windows Server 2025 mit Updates ab November 2025 (KB5068861, 11.11.2025) einsetzen."));
+            mlkem && mldsa ? "" : L.T("Windows 11 24H2/25H2 bzw. Windows Server 2025 mit Updates ab November 2025 (KB5068861, 11.11.2025) einsetzen.",
+                "Use Windows 11 24H2/25H2 or Windows Server 2025 with updates from November 2025 onwards (KB5068861, 2025-11-11).")));
 
         // 3) Schannel: hybrider ML-KEM-Schlüsselaustausch
         var expected = SchannelMlKemExpected(w);
@@ -141,23 +147,27 @@ internal static class WindowsCryptoInspector
         var polGroups = ReadMultiOrList(polKey, "EccCurves");
         var locGroups = ReadMultiOrList(locKey, "EccCurves");
         var groups = polGroups.Count > 0 ? polGroups : locGroups;
-        var source = polGroups.Count > 0 ? "Gruppenrichtlinie" : locGroups.Count > 0 ? "lokale Einstellung" : "Windows-Standard";
-        var groupText = groups.Count > 0 ? string.Join(", ", groups) : "curve25519, nistP256, nistP384 (Standard)";
+        var source = polGroups.Count > 0 ? L.T("Gruppenrichtlinie", "group policy")
+            : locGroups.Count > 0 ? L.T("lokale Einstellung", "local setting") : L.T("Windows-Standard", "Windows default");
+        var groupText = groups.Count > 0 ? string.Join(", ", groups) : L.T("curve25519, nistP256, nistP384 (Standard)", "curve25519, nistP256, nistP384 (default)");
         var mlkemOn = groups.Any(g => MlKemGroups.Contains(g, StringComparer.OrdinalIgnoreCase));
-        table.Add("Schannel", $"TLS-Gruppen ({source})", groupText, mlkemOn ? "Ja" : "Nein");
+        table.Add("Schannel", L.T($"TLS-Gruppen ({source})", $"TLS groups ({source})"), groupText, mlkemOn ? QuantumSafe.Ja.Text() : QuantumSafe.Nein.Text());
 
-        findings.Add(new Finding(B, me, "Schannel kann hybriden ML-KEM-Schlüsselaustausch (Patchstand)",
-            expected ? "ja, laut Patchstand" : "nein – Patchstand zu alt oder Windows-Version zu alt",
+        findings.Add(new Finding(B, me, L.T("Schannel kann hybriden ML-KEM-Schlüsselaustausch (Patchstand)", "Schannel supports hybrid ML-KEM key exchange (patch level)"),
+            expected ? L.T("ja, laut Patchstand", "yes, according to patch level") : L.T("nein – Patchstand zu alt oder Windows-Version zu alt", "no – patch level too old or Windows version too old"),
             expected ? Rating.OK : Rating.Hinweis, expected ? QuantumSafe.Ja : QuantumSafe.Nein,
-            expected ? "" : "Windows 11 24H2/25H2 ab 26100.8524 bzw. 26200.8524 (KB5089573), 26H1 ab 28000.2340 (KB5095091) oder Windows Server 2025 ab 26100.33158 (KB5099536, 14.07.2026) einspielen."));
+            expected ? "" : L.T("Windows 11 24H2/25H2 ab 26100.8524 bzw. 26200.8524 (KB5089573), 26H1 ab 28000.2340 (KB5095091) oder Windows Server 2025 ab 26100.33158 (KB5099536, 14.07.2026) einspielen.",
+                "Install Windows 11 24H2/25H2 from 26100.8524 or 26200.8524 (KB5089573), 26H1 from 28000.2340 (KB5095091) or Windows Server 2025 from 26100.33158 (KB5099536, 2026-07-14).")));
 
-        findings.Add(new Finding(B, me, "Hybrider TLS-Schlüsselaustausch (ML-KEM) aktiviert",
-            mlkemOn ? $"aktiviert ({source}): {groupText}" : $"nicht aktiviert ({source}): {groupText}",
+        findings.Add(new Finding(B, me, Texte.HybriderTls,
+            mlkemOn ? L.T($"aktiviert ({source}): {groupText}", $"enabled ({source}): {groupText}") : L.T($"nicht aktiviert ({source}): {groupText}", $"not enabled ({source}): {groupText}"),
             mlkemOn ? Rating.OK : expected ? Rating.Handeln : Rating.Hinweis, mlkemOn ? QuantumSafe.Ja : QuantumSafe.Nein,
             mlkemOn ? "" : expected
-                ? "Per Gruppenrichtlinie „ECC Curve Order“ (Netzwerk > SSL-Konfigurationseinstellungen) z. B. x25519_mlkem768 und secp256r1_mlkem768 vor die klassischen Gruppen setzen – vorher mit Clients und Geräten testen."
-                : "Erst Patchstand anheben, dann ML-KEM-Gruppen per Gruppenrichtlinie aktivieren.",
-            "Ohne aktivierte ML-KEM-Gruppen nutzt Windows auch mit TLS 1.3 nur klassische Verfahren. Mitgeschnittene Verbindungen könnten später entschlüsselt werden („Harvest now, decrypt later“)."));
+                ? L.T("Per Gruppenrichtlinie „ECC Curve Order“ (Netzwerk > SSL-Konfigurationseinstellungen) z. B. x25519_mlkem768 und secp256r1_mlkem768 vor die klassischen Gruppen setzen – vorher mit Clients und Geräten testen.",
+                    "Use the group policy “ECC Curve Order” (Network > SSL Configuration Settings) to place e.g. x25519_mlkem768 and secp256r1_mlkem768 before the classic groups – test with clients and devices first.")
+                : L.T("Erst Patchstand anheben, dann ML-KEM-Gruppen per Gruppenrichtlinie aktivieren.", "First raise the patch level, then enable the ML-KEM groups via group policy."),
+            L.T("Ohne aktivierte ML-KEM-Gruppen nutzt Windows auch mit TLS 1.3 nur klassische Verfahren. Mitgeschnittene Verbindungen könnten später entschlüsselt werden („Harvest now, decrypt later“).",
+                "Without enabled ML-KEM groups, Windows uses only classic algorithms even with TLS 1.3. Recorded connections could be decrypted later (“harvest now, decrypt later”).")));
         assets.Add(new CryptoAsset("protocol", "Schannel TLS-Gruppen", $"{me}: Schannel", ProtocolVersion: "TLS 1.3",
             CipherSuite: mlkemOn ? string.Join(",", groups.Where(g => g.Contains("mlkem", StringComparison.OrdinalIgnoreCase))).ToUpperInvariant() : ""));
 
@@ -167,40 +177,48 @@ internal static class WindowsCryptoInspector
             using var k = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\TLS 1.3\{side}");
             var enabled = k?.GetValue("Enabled") is int e ? e : (int?)null;
             var off = enabled == 0;
-            findings.Add(new Finding(B, me, $"TLS 1.3 ({side})", off ? "deaktiviert" : enabled is null ? "Windows-Standard (aktiv ab Windows 11 / Server 2022)" : "aktiviert",
+            findings.Add(new Finding(B, me, $"TLS 1.3 ({side})",
+                off ? L.T("deaktiviert", "disabled") : enabled is null ? L.T("Windows-Standard (aktiv ab Windows 11 / Server 2022)", "Windows default (active from Windows 11 / Server 2022)") : L.T("aktiviert", "enabled"),
                 off ? Rating.Handeln : Rating.OK,
-                Empfehlung: off ? "TLS 1.3 einschalten – nur damit ist quantensicherer Schlüsselaustausch möglich." : ""));
+                Empfehlung: off ? L.T("TLS 1.3 einschalten – nur damit ist quantensicherer Schlüsselaustausch möglich.", "Enable TLS 1.3 – quantum-safe key exchange is only possible with it.") : ""));
         }
 
         // 5) Cipher-Suites per Gruppenrichtlinie
         var suites = ReadMultiOrList(polKey, "Functions");
         if (suites.Count == 0)
         {
-            findings.Add(new Finding(B, me, "Cipher-Suites (Gruppenrichtlinie)", "nicht per Richtlinie festgelegt (Windows-Standard)", Rating.Info,
-                Empfehlung: "Optional per Gruppenrichtlinie „SSL Cipher Suite Order“ auf moderne Suites (TLS 1.3, ECDHE mit AES-GCM) beschränken."));
+            findings.Add(new Finding(B, me, L.T("Cipher-Suites (Gruppenrichtlinie)", "Cipher suites (group policy)"),
+                L.T("nicht per Richtlinie festgelegt (Windows-Standard)", "not specified by policy (Windows default)"), Rating.Info,
+                Empfehlung: L.T("Optional per Gruppenrichtlinie „SSL Cipher Suite Order“ auf moderne Suites (TLS 1.3, ECDHE mit AES-GCM) beschränken.",
+                    "Optionally restrict to modern suites (TLS 1.3, ECDHE with AES-GCM) via the group policy “SSL Cipher Suite Order”.")));
         }
         else
         {
-            foreach (var s in suites) table.Add("Schannel", "Cipher-Suite (GPO)", s, "Nein");
+            foreach (var s in suites) table.Add("Schannel", L.T("Cipher-Suite (GPO)", "Cipher suite (GPO)"), s, QuantumSafe.Nein.Text());
             var bad = suites.Select(s => (Suite: s, Rate: CipherRating(s))).Where(x => x.Rate >= Rating.Hinweis).ToList();
             var worst = bad.Select(x => x.Rate).MaxRating();
-            findings.Add(new Finding(B, me, "Cipher-Suites (Gruppenrichtlinie)",
-                bad.Count == 0 ? $"{suites.Count} Suites, alle modern" : $"{bad.Count} von {suites.Count} Suites veraltet: {string.Join(", ", bad.Take(6).Select(x => x.Suite))}",
+            var veraltet = string.Join(", ", bad.Take(6).Select(x => x.Suite));
+            findings.Add(new Finding(B, me, L.T("Cipher-Suites (Gruppenrichtlinie)", "Cipher suites (group policy)"),
+                bad.Count == 0 ? L.T($"{suites.Count} Suites, alle modern", $"{suites.Count} suites, all modern")
+                    : L.T($"{bad.Count} von {suites.Count} Suites veraltet: {veraltet}", $"{bad.Count} of {suites.Count} suites outdated: {veraltet}"),
                 bad.Count == 0 ? Rating.OK : worst,
-                Empfehlung: bad.Count == 0 ? "" : "Suites ohne Forward Secrecy (TLS_RSA_…), mit RC4/3DES/NULL und alte CBC-SHA1-Suites aus der Richtlinie entfernen."));
+                Empfehlung: bad.Count == 0 ? "" : L.T("Suites ohne Forward Secrecy (TLS_RSA_…), mit RC4/3DES/NULL und alte CBC-SHA1-Suites aus der Richtlinie entfernen.",
+                    "Remove suites without forward secrecy (TLS_RSA_…), with RC4/3DES/NULL and old CBC-SHA1 suites from the policy.")));
         }
 
         // 6) Installierte Kryptografie-Anbieter (CAPI und CNG-Schlüsselspeicher)
         using (var csp = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider"))
         {
             var names = csp?.GetSubKeyNames() ?? Array.Empty<string>();
-            foreach (var n in names) table.Add("Anbieter (CAPI, veraltet)", n, "installiert", "Nein");
-            findings.Add(new Finding(B, me, "Alte Kryptografie-Anbieter (CAPI/CSP)", $"{names.Length} installiert", Rating.Info,
-                Empfehlung: "CAPI-Anbieter können keine PQC-Verfahren. Neue Zertifikatvorlagen immer mit Schlüsselspeicheranbieter (KSP/CNG) anlegen."));
+            foreach (var n in names) table.Add(L.T("Anbieter (CAPI, veraltet)", "Provider (CAPI, outdated)"), n, L.T("installiert", "installed"), QuantumSafe.Nein.Text());
+            findings.Add(new Finding(B, me, L.T("Alte Kryptografie-Anbieter (CAPI/CSP)", "Old cryptographic providers (CAPI/CSP)"),
+                L.T($"{names.Length} installiert", $"{names.Length} installed"), Rating.Info,
+                Empfehlung: L.T("CAPI-Anbieter können keine PQC-Verfahren. Neue Zertifikatvorlagen immer mit Schlüsselspeicheranbieter (KSP/CNG) anlegen.",
+                    "CAPI providers do not support PQC algorithms. Always create new certificate templates with a key storage provider (KSP/CNG).")));
         }
         using (var ksp = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Cryptography\Providers"))
         {
-            foreach (var n in ksp?.GetSubKeyNames() ?? Array.Empty<string>()) table.Add("Anbieter (CNG)", n, "registriert", "-");
+            foreach (var n in ksp?.GetSubKeyNames() ?? Array.Empty<string>()) table.Add(L.T("Anbieter (CNG)", "Provider (CNG)"), n, L.T("registriert", "registered"), "-");
         }
 
         return (findings, table, assets);

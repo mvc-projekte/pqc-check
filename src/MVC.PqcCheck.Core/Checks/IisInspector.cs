@@ -14,7 +14,7 @@ internal sealed record IisBinding(string Site, string Host, int Port, bool Sni);
 /// </summary>
 internal static class IisInspector
 {
-    private const string B = Bereich.Iis;
+    private static string B => Bereich.Iis;
 
     internal static List<IisBinding> ParseBindings(string applicationHostXml)
     {
@@ -42,16 +42,17 @@ internal static class IisInspector
     {
         var findings = new List<Finding>();
         var assets = new List<CryptoAsset>();
-        var table = new ReportTable("IIS", "Website", "Bindung", "Schlüssel", "Signatur", "Gültig bis", "Protokoll", "Cipher Suite", "Bewertung");
+        var table = new ReportTable("IIS", "Website", L.T("Bindung", "Binding"), L.T("Schlüssel", "Key"), L.T("Signatur", "Signature"), L.T("Gültig bis", "Valid until"),
+            L.T("Protokoll", "Protocol"), "Cipher Suite", L.T("Bewertung", "Rating"));
         var cfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "inetsrv", "config", "applicationHost.config");
 
         if (!File.Exists(cfg))
         {
-            findings.Add(new Finding(B, Environment.MachineName, "IIS", "auf diesem Rechner nicht installiert", Rating.Info));
+            findings.Add(new Finding(B, Environment.MachineName, "IIS", L.T("auf diesem Rechner nicht installiert", "not installed on this computer"), Rating.Info));
             return (findings, table, assets);
         }
 
-        log("Prüfe IIS-Websites (HTTPS-Bindungen) ...");
+        log(L.T("Prüfe IIS-Websites (HTTPS-Bindungen) ...", "Checking IIS websites (HTTPS bindings) ..."));
         List<IisBinding> bindings;
         try
         {
@@ -59,12 +60,14 @@ internal static class IisInspector
         }
         catch (Exception ex)
         {
-            findings.Add(new Finding(B, Environment.MachineName, "IIS-Konfiguration lesen", "nicht möglich (Programm als Administrator starten) – IIS nicht geprüft", Rating.NichtGeprueft, Details: ex.Message));
+            findings.Add(new Finding(B, Environment.MachineName, L.T("IIS-Konfiguration lesen", "Read IIS configuration"),
+                L.T("nicht möglich (Programm als Administrator starten) – IIS nicht geprüft", "not possible (run the program as administrator) – IIS not checked"),
+                Rating.NichtGeprueft, Details: ex.Message));
             return (findings, table, assets);
         }
         if (bindings.Count == 0)
         {
-            findings.Add(new Finding(B, Environment.MachineName, "HTTPS-Bindungen", "keine", Rating.Info));
+            findings.Add(new Finding(B, Environment.MachineName, L.T("HTTPS-Bindungen", "HTTPS bindings"), L.T("keine", "none"), Rating.Info));
             return (findings, table, assets);
         }
 
@@ -80,15 +83,17 @@ internal static class IisInspector
                 info = CertAnalyzer.Analyze(cert);
                 var rt = KeyRater.Evaluate(info.KeyAlg, info.KeySize, info.SigAlg, info.NotAfter);
                 ratings.Add(rt.Bewertung);
-                findings.Add(new Finding(B, obj, "Zertifikat der Website",
-                    $"{info.KeyText} · {info.SigAlg} · gültig bis {Fmt.Date(info.NotAfter)} · Aussteller {Fmt.CnOf(info.Issuer)}",
+                findings.Add(new Finding(B, obj, L.T("Zertifikat der Website", "Website certificate"),
+                    L.T($"{info.KeyText} · {info.SigAlg} · gültig bis {Fmt.Date(info.NotAfter)} · Aussteller {Fmt.CnOf(info.Issuer)}",
+                        $"{info.KeyText} · {info.SigAlg} · valid until {Fmt.Date(info.NotAfter)} · issuer {Fmt.CnOf(info.Issuer)}"),
                     rt.Bewertung, rt.Quantensicher, rt.Empfehlung, rt.Begruendung));
                 assets.Add(CryptoAsset.FromCert(info, $"IIS {b.Site}", $"Website-Zertifikat {obj}"));
                 cert.Dispose();
             }
             else
             {
-                findings.Add(new Finding(B, obj, "Zertifikat der Website", "nicht gefunden (Bindung ohne Zertifikat oder keine Leserechte)", Rating.Info));
+                findings.Add(new Finding(B, obj, L.T("Zertifikat der Website", "Website certificate"),
+                    L.T("nicht gefunden (Bindung ohne Zertifikat oder keine Leserechte)", "not found (binding without a certificate or no read permission)"), Rating.Info));
             }
 
             // Tatsächlich ausgehandeltes Verfahren
@@ -98,9 +103,11 @@ internal static class IisInspector
             {
                 var modern = p.Protocol is "TLS 1.3" or "TLS 1.2";
                 ratings.Add(modern ? Rating.OK : Rating.Handeln);
-                findings.Add(new Finding(B, obj, "Ausgehandeltes TLS-Verfahren", $"{p.Protocol} · {p.Cipher}", modern ? Rating.OK : Rating.Handeln,
+                findings.Add(new Finding(B, obj, L.T("Ausgehandeltes TLS-Verfahren", "Negotiated TLS parameters"), $"{p.Protocol} · {p.Cipher}", modern ? Rating.OK : Rating.Handeln,
                     p.Protocol == "TLS 1.3" ? QuantumSafe.None : QuantumSafe.Nein,
-                    p.Protocol == "TLS 1.3" ? "Ob ML-KEM genutzt wird, hängt von den Schannel-Gruppen ab (siehe „Dieser Rechner“)." : "TLS 1.3 aktivieren – Voraussetzung für quantensicheren Schlüsselaustausch."));
+                    p.Protocol == "TLS 1.3"
+                        ? L.T("Ob ML-KEM genutzt wird, hängt von den Schannel-Gruppen ab (siehe „Dieser Rechner“).", "Whether ML-KEM is used depends on the Schannel groups (see “This computer”).")
+                        : L.T("TLS 1.3 aktivieren – Voraussetzung für quantensicheren Schlüsselaustausch.", "Enable TLS 1.3 – a prerequisite for quantum-safe key exchange.")));
                 assets.Add(new CryptoAsset("protocol", $"TLS {obj}", $"IIS {b.Site}", ProtocolVersion: p.Protocol, CipherSuite: p.Cipher));
             }
 

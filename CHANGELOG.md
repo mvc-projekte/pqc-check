@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.0 – 09.12.2026 (Englisch)
+- **Englisch:** Oberfläche, Konsole und Hilfe, Startprüfung, Befunde und Empfehlungen, Fahrplan, Excel-, HTML- und CSV-Bericht gibt es jetzt auch auf Englisch. Standard ist die Anzeigesprache von Windows (Englisch nur bei englischem System, sonst Deutsch); umschalten mit `--sprache de|en` (auch `--language`) oder in der Oberfläche. Der Bericht wird in der Sprache geschrieben, in der die Prüfung lief
+- **Unverändert maschinenlesbar:** Dateinamen, JSON-Feldnamen und -Werte, CBOM, Profilfelder und Parameter sind in beiden Sprachen gleich
+- **README auf Englisch** als Startseite, deutsche Fassung in `README.de.md`; Sicherheitsbericht auch auf Englisch (`docs/SECURITY-REVIEW.md`), `SECURITY.md` zweisprachig
+- Installer: deutsche README wird mitinstalliert, Link auf das neue Repository, Texte zweisprachig
+
 ## 0.4.0 – 09.12.2026 (Korrekturen, Information vor dem Lauf)
 - **„Ausgestellte Zertifikate“ standardmäßig aus:** Der Bereich liest die ganze CA-Datenbank und schreibt die Namen aller Zertifikatinhaber in den Bericht. Einschalten über das Kontrollkästchen, `--mit-zertifikate` oder `Zertifikate` bzw. `Alle` in `--pruefungen`. Ohne `--pruefungen` laufen alle übrigen Bereiche
 - **Bericht nennt die Prüfbereiche einzeln** (z. B. „CA, Vorlagen, Kerberos, Tls, Lokal, Iis“); `--pruefungen` lehnt Zahlen statt Namen ab

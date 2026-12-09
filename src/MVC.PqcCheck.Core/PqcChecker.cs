@@ -18,7 +18,7 @@ public static class PqcChecker
         var kunde = string.IsNullOrWhiteSpace(profile.Kunde) ? Environment.UserDomainName : profile.Kunde.Trim();
         void Log(string m) => progress?.Report($"{DateTime.Now:HH:mm:ss}  {m}");
 
-        Log($"MVC PQC-Check {AppInfo.Version} – Start für „{kunde}“ (nur lesend)");
+        Log(L.T($"MVC PQC-Check {AppInfo.Version} – Start für „{kunde}“ (nur lesend)", $"MVC PQC-Check {AppInfo.Version} – start for “{kunde}” (read-only)"));
 
         AdContext? ctx = null;
         var needAd = (areas & (CheckAreas.CA | CheckAreas.Vorlagen | CheckAreas.Zertifikate | CheckAreas.Kerberos | CheckAreas.Tls)) != 0;
@@ -27,11 +27,11 @@ public static class PqcChecker
             try
             {
                 ctx = AdContext.Connect(profile.DomainController);
-                Log($"Verbunden mit AD: {ctx.DefaultNc} über {ctx.DcHost}");
+                Log(L.T($"Verbunden mit AD: {ctx.DefaultNc} über {ctx.DcHost}", $"Connected to AD: {ctx.DefaultNc} via {ctx.DcHost}"));
             }
             catch (Exception ex)
             {
-                Log($"AD nicht erreichbar: {ex.Message}");
+                Log(L.T($"AD nicht erreichbar: {ex.Message}", $"AD not reachable: {ex.Message}"));
                 // Jeder gewählte AD-Bereich bekommt einen eigenen Befund „nicht geprüft“ – ein leerer Bereich darf nicht wie „in Ordnung“ aussehen.
                 foreach (var (flag, bereich) in new[]
                          {
@@ -40,13 +40,17 @@ public static class PqcChecker
                          })
                 {
                     if (!areas.HasFlag(flag)) continue;
-                    all.Add(new Finding(bereich, "-", "Verbindung zum Active Directory", "nicht möglich – Bereich nicht geprüft", Rating.NichtGeprueft,
-                        Empfehlung: "Programm auf einem Rechner in der Domäne mit einem Domänenkonto starten.", Details: ex.Message));
+                    all.Add(new Finding(bereich, "-", L.T("Verbindung zum Active Directory", "Connection to Active Directory"),
+                        L.T("nicht möglich – Bereich nicht geprüft", "not possible – area not checked"), Rating.NichtGeprueft,
+                        Empfehlung: L.T("Programm auf einem Rechner in der Domäne mit einem Domänenkonto starten.",
+                                        "Start the program on a domain-joined computer with a domain account."), Details: ex.Message));
                 }
                 if (areas.HasFlag(CheckAreas.Tls))
                 {
-                    all.Add(new Finding(Bereich.Tls, "-", "Domain Controller und CA-Webserver ermitteln", "ohne AD-Verbindung nicht möglich – nur eingetragene Endpunkte geprüft",
-                        Rating.NichtGeprueft, Empfehlung: "LDAPS der Domain Controller und CA-Webserver im Profil eintragen oder in der Domäne erneut prüfen.", Details: ex.Message));
+                    all.Add(new Finding(Bereich.Tls, "-", L.T("Domain Controller und CA-Webserver ermitteln", "Determine domain controllers and CA web servers"),
+                        L.T("ohne AD-Verbindung nicht möglich – nur eingetragene Endpunkte geprüft", "not possible without AD connection – only configured endpoints checked"),
+                        Rating.NichtGeprueft, Empfehlung: L.T("LDAPS der Domain Controller und CA-Webserver im Profil eintragen oder in der Domäne erneut prüfen.",
+                                                              "Enter LDAPS of the domain controllers and CA web servers in the profile, or check again within the domain."), Details: ex.Message));
                 }
             }
         }
@@ -58,9 +62,10 @@ public static class PqcChecker
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Log($"FEHLER in „{bereich}“: {ex.Message}");
-                all.Add(new Finding(bereich, "-", "Prüfung ausführen", "fehlgeschlagen – Bereich nicht oder nur teilweise geprüft", Rating.NichtGeprueft,
-                    Empfehlung: "Ursache in den Details beheben und den Bereich erneut prüfen.", Details: ex.Message));
+                Log(L.T($"FEHLER in „{bereich}“: {ex.Message}", $"ERROR in “{bereich}”: {ex.Message}"));
+                all.Add(new Finding(bereich, "-", L.T("Prüfung ausführen", "Run check"),
+                    L.T("fehlgeschlagen – Bereich nicht oder nur teilweise geprüft", "failed – area not checked or only partially checked"), Rating.NichtGeprueft,
+                    Empfehlung: L.T("Ursache in den Details beheben und den Bereich erneut prüfen.", "Fix the cause given in the details and check the area again."), Details: ex.Message));
                 return false;
             }
         }
@@ -85,19 +90,23 @@ public static class PqcChecker
                 foreach (var (flag, bereich) in new[] { (CheckAreas.CA, Bereich.Zertifizierungsstelle), (CheckAreas.Vorlagen, Bereich.Vorlagen), (CheckAreas.Zertifikate, Bereich.Zertifikate) })
                 {
                     if (!areas.HasFlag(flag)) continue;
-                    all.Add(new Finding(bereich, string.Join(", ", fehlend), "Zertifizierungsstelle aus Profil/--ca", "im AD nicht gefunden – für diese CA nicht geprüft", Rating.NichtGeprueft,
-                        Empfehlung: "CA-Namen prüfen (Schreibweise wie im AD unter „Enrollment Services“) oder leer lassen für alle CAs."));
+                    all.Add(new Finding(bereich, string.Join(", ", fehlend), L.T("Zertifizierungsstelle aus Profil/--ca", "Certification authority from profile/--ca"),
+                        L.T("im AD nicht gefunden – für diese CA nicht geprüft", "not found in AD – not checked for this CA"), Rating.NichtGeprueft,
+                        Empfehlung: L.T("CA-Namen prüfen (Schreibweise wie im AD unter „Enrollment Services“) oder leer lassen für alle CAs.",
+                                        "Check the CA name (spelling as in AD under “Enrollment Services”) or leave empty for all CAs.")));
                 }
             }
             if (!caOk)
             {
                 // Ohne CA-Liste weiß die Vorlagenprüfung nicht, was veröffentlicht ist, und die Zertifikatsprüfung hat keine CA.
                 if (areas.HasFlag(CheckAreas.Vorlagen))
-                    all.Add(new Finding(Bereich.Vorlagen, "-", "Veröffentlichte Vorlagen ermitteln", "CA-Liste fehlt – ESC1 bis ESC3 nicht geprüft", Rating.NichtGeprueft,
-                        Empfehlung: "Fehler im Bereich Zertifizierungsstelle beheben und erneut prüfen."));
+                    all.Add(new Finding(Bereich.Vorlagen, "-", L.T("Veröffentlichte Vorlagen ermitteln", "Determine published templates"),
+                        L.T("CA-Liste fehlt – ESC1 bis ESC3 nicht geprüft", "CA list missing – ESC1 to ESC3 not checked"), Rating.NichtGeprueft,
+                        Empfehlung: L.T("Fehler im Bereich Zertifizierungsstelle beheben und erneut prüfen.", "Fix the error in the certification authority area and check again.")));
                 if (areas.HasFlag(CheckAreas.Zertifikate))
-                    all.Add(new Finding(Bereich.Zertifikate, "-", "Zertifizierungsstellen ermitteln", "CA-Liste fehlt – Bereich nicht geprüft", Rating.NichtGeprueft,
-                        Empfehlung: "Fehler im Bereich Zertifizierungsstelle beheben und erneut prüfen."));
+                    all.Add(new Finding(Bereich.Zertifikate, "-", L.T("Zertifizierungsstellen ermitteln", "Determine certification authorities"),
+                        L.T("CA-Liste fehlt – Bereich nicht geprüft", "CA list missing – area not checked"), Rating.NichtGeprueft,
+                        Empfehlung: L.T("Fehler im Bereich Zertifizierungsstelle beheben und erneut prüfen.", "Fix the error in the certification authority area and check again.")));
             }
         }
 
@@ -173,7 +182,10 @@ public static class PqcChecker
 
         var sorted = Sort(all);
         sw.Stop();
-        Log($"Fertig nach {(int)sw.Elapsed.TotalSeconds} s – {sorted.Count} Befunde ({sorted.Count(f => f.Bewertung == Rating.Kritisch)} kritisch, {sorted.Count(f => f.Bewertung == Rating.Handeln)} handeln)");
+        var kritisch = sorted.Count(f => f.Bewertung == Rating.Kritisch);
+        var handeln = sorted.Count(f => f.Bewertung == Rating.Handeln);
+        Log(L.T($"Fertig nach {(int)sw.Elapsed.TotalSeconds} s – {sorted.Count} Befunde ({kritisch} kritisch, {handeln} handeln)",
+                $"Finished after {(int)sw.Elapsed.TotalSeconds} s – {sorted.Count} findings ({kritisch} critical, {handeln} action)"));
 
         return new CheckResult
         {
