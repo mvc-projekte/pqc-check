@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.4.0</Version>
+    <Product>MVC PQC-Check</Product>
+    <Company>MVC Computertechnik</Company>
+    <Authors>Marko Vinogradac, Danijel Grgić</Authors>
+    <Copyright>Copyright (c) 2026 Marko Vinogradac, Danijel Grgić (MVC Computertechnik)</Copyright>
+    <NeutralLanguage>de-DE</NeutralLanguage>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Abhängigkeiten über Lockdateien festschreiben (Lieferkette) -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- SYSLIB0039: TLS 1.0/1.1 werden bewusst nur zum PRÜFEN angefragt -->
+    <NoWarn>$(NoWarn);SYSLIB0039;CA1416</NoWarn>
+  </PropertyGroup>
+</Project>

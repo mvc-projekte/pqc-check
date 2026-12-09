@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MVC.PqcCheck.Core/MVC.PqcCheck.Core.csproj" />
+    <Project Path="src/MVC.PqcCheck.App/MVC.PqcCheck.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MVC.PqcCheck.Tests/MVC.PqcCheck.Tests.csproj" />
+  </Folder>
+</Solution>

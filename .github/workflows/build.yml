@@ -1,0 +1,223 @@
+name: Build
+
+on:
+  # Zweige laufen über ihren Pull Request; Push nur auf main und Versions-Tags (spart Läufe und Artefaktspeicher)
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# Grundsatz: so wenig Rechte wie möglich. Schreibrecht nur im Release-Job.
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      HAS_CERT: ${{ secrets.CODESIGN_PFX_BASE64 != '' }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+
+    steps:
+      # Aktionen sind auf feste Commits gepinnt (Schutz vor manipulierten Tags); Dependabot hält sie aktuell.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version lesen
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (dotnet msbuild src/MVC.PqcCheck.Core/MVC.PqcCheck.Core.csproj -getProperty:Version).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v"
+
+      - name: Wiederherstellen (Lockdateien)
+        shell: pwsh
+        run: |
+          $locks = @('src/MVC.PqcCheck.Core', 'src/MVC.PqcCheck.App', 'tests/MVC.PqcCheck.Tests') | ForEach-Object { Join-Path $_ 'packages.lock.json' }
+          if (@($locks | Where-Object { -not (Test-Path $_) }).Count -eq 0) {
+            dotnet restore MVC.PqcCheck.slnx --locked-mode
+            if ($LASTEXITCODE -ne 0) { throw 'Lockdateien passen nicht zu den Paketen' }
+          } else {
+            Write-Host '::warning::Lockdateien fehlen – werden erzeugt und ausgegeben'
+            dotnet restore MVC.PqcCheck.slnx
+            foreach ($l in $locks) { Write-Host "===LOCK $l==="; Get-Content $l -Raw | Write-Host; Write-Host '===END===' }
+          }
+
+      - name: Abhängigkeiten auf bekannte Schwachstellen prüfen
+        shell: pwsh
+        run: |
+          $out = dotnet list MVC.PqcCheck.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Host $out
+          if ($out -match 'has the following vulnerable packages') { throw 'Verwundbare NuGet-Pakete gefunden' }
+
+      - name: Bauen
+        run: dotnet build MVC.PqcCheck.slnx -c Release --no-restore
+
+      - name: Testen
+        run: dotnet test tests/MVC.PqcCheck.Tests/MVC.PqcCheck.Tests.csproj -c Release --no-build --logger "GitHubActions;summary-include-passed=false" --logger "console;verbosity=normal"
+
+      - name: Portable EXE veröffentlichen
+        shell: pwsh
+        run: |
+          dotnet publish src/MVC.PqcCheck.App/MVC.PqcCheck.App.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none -o artifacts/portable
+          Copy-Item README.md, LICENSE, SECURITY.md artifacts/portable/
+          # Die portable Ausgabe darf keine DLLs enthalten (sonst würde die Startsperre greifen)
+          if (Get-ChildItem artifacts/portable -Filter *.dll) { throw 'Unerwartete DLLs in der portablen Ausgabe' }
+          Get-ChildItem artifacts/portable | Format-Table Name, Length
+
+      - name: EXE signieren
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        env:
+          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
+            $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /f $pfx /p $env:CODESIGN_PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "MVC PQC-Check" artifacts/portable/MVC-PQC-Check.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Signieren fehlgeschlagen' }
+          } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
+
+      - name: Portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/portable/* -DestinationPath "artifacts/MVC-PQC-Check-${{ steps.ver.outputs.version }}-portable.zip" -Force
+
+      - name: MSI bauen
+        shell: pwsh
+        run: |
+          dotnet build installer/MVC.PqcCheck.Installer.wixproj -c Release -p:Version=${{ steps.ver.outputs.version }} `
+            -p:AppPublishDir="$PWD\artifacts\portable\" -o artifacts/msi
+          Get-ChildItem artifacts/msi | Format-Table Name, Length
+
+      - name: MSI signieren
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        env:
+          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
+            $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+            $msi = Get-ChildItem artifacts/msi/*.msi | Select-Object -First 1
+            & $signtool.FullName sign /f $pfx /p $env:CODESIGN_PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "MVC PQC-Check" $msi.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Signieren fehlgeschlagen' }
+          } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
+
+      - name: Selbsttests der EXE (Demo, Oberfläche, Startsperren)
+        shell: pwsh
+        run: |
+          function New-SafeDir($name) {
+            $d = Join-Path $env:RUNNER_TEMP $name
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            icacls $d /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+            Copy-Item artifacts/portable/MVC-PQC-Check.exe $d
+            return $d
+          }
+          function Run($exe, $argList) { (Start-Process $exe -ArgumentList $argList -Wait -PassThru).ExitCode }
+
+          # 1) Demo ohne Oberfläche aus geschütztem Ordner -> 1 (kritische Befunde)
+          $safe = New-SafeDir 'safe'
+          $rc = Run "$safe\MVC-PQC-Check.exe" @('--demo', '--ausgabe', "$PWD\artifacts\demo")
+          Write-Host "Demo: $rc"
+          if ($rc -ne 1) { throw "Demo sollte 1 liefern, war $rc" }
+          if (-not (Get-ChildItem artifacts/demo -Recurse -Filter *.xlsx)) { throw 'Kein Excel-Bericht erzeugt' }
+
+          # 2) Oberfläche startet und bleibt offen
+          $p = Start-Process "$safe\MVC-PQC-Check.exe" -PassThru
+          Start-Sleep -Seconds 20
+          $p.Refresh()
+          if ($p.HasExited) { throw "Oberfläche hat sich beendet (Code $($p.ExitCode))" }
+          if ($p.MainWindowHandle -eq 0) { throw 'Kein Hauptfenster gefunden' }
+          Write-Host "Oberfläche läuft: $($p.MainWindowTitle)"
+          $p.CloseMainWindow() | Out-Null; Start-Sleep 3; if (-not $p.HasExited) { $p.Kill() }
+
+          # 3) Fremde DLL neben der EXE -> Startsperre (2)
+          $dll = New-SafeDir 'withdll'
+          Set-Content "$dll\evil.dll" 'x'
+          $rc = Run "$dll\MVC-PQC-Check.exe" @('--demo', '--ausgabe', "$env:RUNNER_TEMP\o1")
+          Write-Host "Fremde DLL: $rc"
+          if ($rc -ne 2) { throw "Fremde DLL hätte gesperrt werden müssen (2), war $rc" }
+
+          # 4) Als Administrator aus einem für Benutzer beschreibbaren Ordner -> Startsperre (2)
+          $open = New-SafeDir 'writable'
+          icacls $open /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          $rc = Run "$open\MVC-PQC-Check.exe" @('--demo', '--ausgabe', "$env:RUNNER_TEMP\o2")
+          Write-Host "Beschreibbarer Ordner (Admin): $rc"
+          if ($rc -ne 2) { throw "Beschreibbarer Ordner hätte gesperrt werden müssen (2), war $rc" }
+
+      - name: Echte Prüfung des Build-Rechners (Dieser Rechner, IIS)
+        shell: pwsh
+        run: |
+          $safe = Join-Path $env:RUNNER_TEMP 'safe'
+          $p = Start-Process "$safe\MVC-PQC-Check.exe" -ArgumentList '--kunde', 'Build-Server', '--pruefungen', 'Lokal,Iis', '--ausgabe', "$env:RUNNER_TEMP\real" -Wait -PassThru
+          Write-Host "Rückgabewert: $($p.ExitCode)"
+          if ($p.ExitCode -ge 2) { throw "Prüfung fehlgeschlagen ($($p.ExitCode))" }
+          Get-ChildItem "$env:RUNNER_TEMP\real" -Recurse -Filter *_Befunde.csv | ForEach-Object { Get-Content $_.FullName -Encoding utf8 }
+          $cbom = Get-ChildItem "$env:RUNNER_TEMP\real" -Recurse -Filter *.cdx.json | Select-Object -First 1
+          $j = Get-Content $cbom.FullName -Raw | ConvertFrom-Json
+          Write-Host "CBOM: $($j.components.Count) Komponenten, specVersion $($j.specVersion)"
+
+      - name: Prüfsummen (SHA-256)
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem artifacts/*.zip) + @(Get-ChildItem artifacts/msi/*.msi)
+          $lines = $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          $lines | Set-Content artifacts/SHA256SUMS.txt -Encoding ascii
+          $lines
+
+      # Paket nur für main und Versions-Tags hochladen, kurz aufbewahren. Ein voller Artefaktspeicher macht main
+      # nicht rot; bei einem Tag bleibt der Fehler sichtbar, weil der Release-Job das Paket braucht.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        with:
+          name: MVC-PQC-Check-${{ steps.ver.outputs.version }}
+          path: |
+            artifacts/*.zip
+            artifacts/msi/*.msi
+            artifacts/SHA256SUMS.txt
+          retention-days: 2
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MVC-PQC-Check-${{ needs.build.outputs.version }}
+          path: dist
+
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          name: MVC PQC-Check ${{ needs.build.outputs.version }}
+          prerelease: ${{ startsWith(needs.build.outputs.version, '0.') }}
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/msi/*.msi
+            dist/SHA256SUMS.txt

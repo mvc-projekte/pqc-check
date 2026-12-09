@@ -1,0 +1,49 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MVC PQC-Check"
+           Manufacturer="MVC Computertechnik"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="7d3f1c2a-5b8e-4f61-9a0d-2c4e6b8f1a35"
+           Scope="perMachine"
+           Language="1031"
+           Codepage="1252">
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von MVC PQC-Check ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="..\src\MVC.PqcCheck.App\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mvc-projekte/mvc-pqc-check" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="MvcFolder" Name="MVC Computertechnik">
+        <Directory Id="INSTALLFOLDER" Name="MVC PQC-Check" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="AppExe" Guid="3b0f2c11-6a4e-4d8b-9c2f-1e7a5d3b8f60">
+        <File Id="AppExeFile" Source="$(var.AppPublishDir)MVC-PQC-Check.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Readme" Guid="8f6c0a24-2d17-4b0e-a3c5-6d9e1f2b7a41">
+        <File Id="ReadmeFile" Source="$(var.AppPublishDir)README.md" KeyPath="yes" />
+      </Component>
+      <Component Id="License" Guid="c4e9a7b3-0f52-4e18-b6d1-9a2c3e5f7d82">
+        <File Id="LicenseFile" Source="$(var.AppPublishDir)LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Startmenü-Verknüpfung (nicht angekündigt, damit das Symbol nicht die ganze EXE ins MSI kopiert) -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu" Guid="e2a7d915-4c3b-4f80-8b6e-0d5f2a9c1e73">
+        <Shortcut Id="StartMenuShortcut" Name="MVC PQC-Check" Description="Kryptografie-Inventur und Post-Quanten-Bereitschaft"
+                  Target="[INSTALLFOLDER]MVC-PQC-Check.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\MVC Computertechnik\PQC-Check" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="MVC PQC-Check" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Package>
+</Wix>

@@ -1,0 +1,165 @@
+<Window x:Class="MVC.PqcCheck.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MVC PQC-Check – Kryptografie-Inventur" Height="820" Width="1280" MinHeight="640" MinWidth="1000"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource MvcBack}" FontFamily="Segoe UI" FontSize="13">
+    <DockPanel>
+        <!-- Kopfzeile -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource MvcNavy}" Padding="18,10">
+            <DockPanel>
+                <Border Background="White" CornerRadius="6" Padding="4" Margin="0,0,16,0" DockPanel.Dock="Left">
+                    <Image x:Name="ImgLogo" Height="40" Source="pack://application:,,,/mvc-logo.png"/>
+                </Border>
+                <TextBlock x:Name="TxtVersion" DockPanel.Dock="Right" Foreground="#D6E4F5" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="MVC PQC-Check" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock Text="PKI &amp; Post-Quantum Readiness Analyzer für Windows und Active Directory" Foreground="#D6E4F5"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Sicherheitshinweis (z. B. unsignierte Version) -->
+        <Border x:Name="WarnBanner" DockPanel.Dock="Top" Background="#FFF2CC" BorderBrush="#E0B000" BorderThickness="0,0,0,1" Padding="18,6" Visibility="Collapsed">
+            <TextBlock x:Name="TxtWarn" TextWrapping="Wrap" Foreground="#7F6000"/>
+        </Border>
+
+        <!-- Fußzeile -->
+        <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="{StaticResource MvcBorder}" BorderThickness="0,1,0,0" Padding="14,8">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button x:Name="BtnOpenExcel" Content="Excel öffnen" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" IsEnabled="False" Click="BtnOpenExcel_Click"/>
+                    <Button x:Name="BtnOpenHtml" Content="Bericht (HTML) öffnen" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" IsEnabled="False" Click="BtnOpenHtml_Click"/>
+                    <Button x:Name="BtnOpenFolder" Content="Ordner öffnen" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" IsEnabled="False" Click="BtnOpenFolder_Click"/>
+                </StackPanel>
+                <ProgressBar x:Name="PrgRun" Width="140" Height="10" Margin="0,0,12,0" DockPanel.Dock="Left" Visibility="Hidden" IsIndeterminate="True" Foreground="{StaticResource MvcAccent}"/>
+                <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" Text="Bereit. Das Programm liest nur – es ändert nichts." Foreground="#3A4A5C" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Linke Spalte -->
+            <Border Grid.Column="0" Background="White" CornerRadius="8" Padding="16" BorderBrush="{StaticResource MvcBorder}" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Kundenprofil" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                        <DockPanel>
+                            <Button x:Name="BtnNew" Content="Neu" DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource SecondaryButton}" Click="BtnNew_Click"/>
+                            <ComboBox x:Name="CmbProfile" Height="28" SelectionChanged="CmbProfile_SelectionChanged"/>
+                        </DockPanel>
+
+                        <TextBlock Text="Kunde" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtKunde" Height="26" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Zertifizierungsstellen (leer = alle im AD)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtCa" Height="26" VerticalContentAlignment="Center" ToolTip="z. B. CA01 – mehrere durch Komma trennen"/>
+                        <TextBlock Text="Domain Controller (leer = automatisch)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtDc" Height="26" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Weitere TLS-Endpunkte (Server:Port, je Zeile)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtTls" Height="62" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Domain Controller (636) und CA-Server (443) werden automatisch geprüft."/>
+                        <Button x:Name="BtnSave" Content="Profil speichern" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Click="BtnSave_Click"/>
+
+                        <TextBlock Text="Prüfungen" Style="{StaticResource SectionTitle}"/>
+                        <CheckBox x:Name="ChkCa" Content="Zertifizierungsstelle (CA)" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkVorlagen" Content="Zertifikatvorlagen inkl. ESC1–ESC4" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkZertifikate" Content="Ausgestellte Zertifikate (liest die CA-Datenbank)" IsChecked="False" Margin="0,2"
+                                  ToolTip="Standardmäßig aus: liest die ganze CA-Datenbank (Last auf der CA) und schreibt die Namen aller Zertifikatinhaber in den Bericht."/>
+                        <CheckBox x:Name="ChkKerberos" Content="Kerberos / Anmeldung" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkTls" Content="TLS-Endpunkte (LDAPS, Webserver)" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkLokal" Content="Dieser Rechner (Schannel, CNG, BitLocker)" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkIis" Content="IIS-Websites auf diesem Server" IsChecked="True" Margin="0,2"/>
+                        <CheckBox x:Name="ChkOhneNamen" Content="Bericht ohne Konto- und Antragstellernamen" IsChecked="False" Margin="0,8,0,2"
+                                  ToolTip="Dienstkonten und Zertifikatinhaber erscheinen im Bericht nur als Nummern – für die Weitergabe."/>
+
+                        <TextBlock Text="Ausgabeordner" Style="{StaticResource SectionTitle}"/>
+                        <DockPanel>
+                            <Button x:Name="BtnBrowse" Content="…" Width="34" DockPanel.Dock="Right" Margin="6,0,0,0" Style="{StaticResource SecondaryButton}" Padding="0" Click="BtnBrowse_Click"/>
+                            <TextBox x:Name="TxtOut" Height="28" VerticalContentAlignment="Center"/>
+                        </DockPanel>
+
+                        <Button x:Name="BtnStart" Content="Prüfung starten" Style="{StaticResource PrimaryButton}" Margin="0,20,0,0" Height="42" FontSize="14" Click="BtnStart_Click"/>
+                        <Button x:Name="BtnCancel" Content="Abbrechen" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" IsEnabled="False" Click="BtnCancel_Click"/>
+                        <Button x:Name="BtnDemo" Content="Demodaten anzeigen" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Click="BtnDemo_Click"/>
+
+                        <Border Background="#EAF1FA" CornerRadius="6" Padding="10" Margin="0,18,0,0">
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#1F497D">
+                                <Run FontWeight="SemiBold" Text="Nur lesend."/>
+                                <Run Text="Das Programm liest AD, CA und Registry und schreibt nur den Bericht in den Ausgabeordner."/>
+                                <LineBreak/><LineBreak/>
+                                <Run Text="Für „Ausgestellte Zertifikate“ wird das Recht „Zertifikate ausstellen und verwalten“ auf der CA gebraucht, für BitLocker „Als Administrator ausführen“."/>
+                            </TextBlock>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Rechte Spalte -->
+            <TabControl x:Name="TabMain" Grid.Column="2" Background="White">
+                <TabItem Header="Übersicht">
+                    <DockPanel Margin="12">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <Border Background="#FFC7CE" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Width="150">
+                                <StackPanel><TextBlock x:Name="TKritisch" Text="–" FontSize="30" FontWeight="Bold" Foreground="#9C0006"/><TextBlock Text="Kritisch – sofort" Foreground="#9C0006"/></StackPanel>
+                            </Border>
+                            <Border Background="#FCD5B4" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Width="150">
+                                <StackPanel><TextBlock x:Name="THandeln" Text="–" FontSize="30" FontWeight="Bold" Foreground="#7F3F00"/><TextBlock Text="Handeln – bald" Foreground="#7F3F00"/></StackPanel>
+                            </Border>
+                            <Border Background="#FFF2CC" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Width="150">
+                                <StackPanel><TextBlock x:Name="THinweis" Text="–" FontSize="30" FontWeight="Bold" Foreground="#7F6000"/><TextBlock Text="Hinweis – verbessern" Foreground="#7F6000"/></StackPanel>
+                            </Border>
+                            <Border Background="#C6EFCE" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Width="150">
+                                <StackPanel><TextBlock x:Name="TOk" Text="–" FontSize="30" FontWeight="Bold" Foreground="#006100"/><TextBlock Text="OK" Foreground="#006100"/></StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource MvcNavy}" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Width="170">
+                                <StackPanel><TextBlock x:Name="TQuantum" Text="–" FontSize="30" FontWeight="Bold" Foreground="White"/><TextBlock Text="nicht quantensicher" Foreground="White"/></StackPanel>
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Befunde je Bereich" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+                        <TextBlock DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="#5A6B7D" FontSize="11.5" Margin="0,10,0,0"
+                                   Text="„Nicht quantensicher“ heißt: heute sicher, aber künftige Quantencomputer könnten das Verfahren knacken. Die EU empfiehlt die Umstellung bis 2030, spätestens 2035."/>
+                        <DataGrid x:Name="DgSummary" AutoGenerateColumns="True" IsReadOnly="True" HeadersVisibility="Column"
+                                  CanUserAddRows="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E3E8EF"
+                                  Background="White" RowBackground="White" AlternatingRowBackground="#F7F9FC" BorderBrush="{StaticResource MvcBorder}"/>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Befunde">
+                    <DockPanel Margin="12">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="Suche:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CmbBewertung" Width="130" DockPanel.Dock="Right" Margin="8,0,0,0" Height="26" SelectionChanged="Filter_Changed"/>
+                            <TextBlock Text="Bewertung:" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+                            <TextBox x:Name="TxtFilter" Height="26" VerticalContentAlignment="Center" TextChanged="Filter_Changed"/>
+                        </DockPanel>
+                        <TextBox x:Name="TxtDetail" DockPanel.Dock="Bottom" Height="96" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" Background="#F7F9FC" BorderBrush="{StaticResource MvcBorder}"/>
+                        <DataGrid x:Name="DgFindings" AutoGenerateColumns="True" IsReadOnly="True" HeadersVisibility="Column"
+                                  CanUserAddRows="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E3E8EF"
+                                  Background="White" BorderBrush="{StaticResource MvcBorder}" SelectionMode="Single"
+                                  AutoGeneratingColumn="DgFindings_AutoGeneratingColumn" SelectionChanged="DgFindings_SelectionChanged">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Bewertung}" Value="Kritisch"><Setter Property="Background" Value="#FFC7CE"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Bewertung}" Value="Handeln"><Setter Property="Background" Value="#FCD5B4"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Bewertung}" Value="Hinweis"><Setter Property="Background" Value="#FFF2CC"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Bewertung}" Value="OK"><Setter Property="Background" Value="#E2F5E6"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Protokoll">
+                    <TextBox x:Name="TxtLog" Margin="12" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                             Background="#0F2440" Foreground="#D6E4F5" BorderThickness="0" Padding="8"/>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>

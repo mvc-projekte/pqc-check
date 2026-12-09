@@ -1,0 +1,10 @@
+# Build
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+# Kundendaten und Berichte nie ins Repository
+Reports/
+Profile/
+*.pfx

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MVC.PqcCheck.Core</RootNamespace>
+    <AssemblyName>MVC.PqcCheck.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.DirectoryServices" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\mvc-logo.png" LogicalName="MVC.PqcCheck.Core.mvc-logo.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MVC.PqcCheck.Tests" />
+  </ItemGroup>
+</Project>

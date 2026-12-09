@@ -1,0 +1,11 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>MVC-PQC-Check-$(Version)</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <!-- Ordner mit der veröffentlichten EXE, README.md und LICENSE (mit abschließendem \) -->
+    <AppPublishDir Condition="'$(AppPublishDir)' == ''">..\artifacts\portable\</AppPublishDir>
+    <DefineConstants>ProductVersion=$(Version);AppPublishDir=$(AppPublishDir)</DefineConstants>
+  </PropertyGroup>
+</Project>
