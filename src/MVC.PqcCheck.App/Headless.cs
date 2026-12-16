@@ -17,7 +17,10 @@ internal static class Headless
 
     private const int AttachParentProcess = -1;
 
-    private const string Hilfe = """
+    /// <summary>Hilfe in der aktuellen Sprache (Parameter bleiben deutsch, englische Aliase in der englischen Fassung).</summary>
+    private static string Hilfe => L.En ? HilfeEn : HilfeDe;
+
+    private const string HilfeDe = """
         MVC PQC-Check – Kryptografie-Inventur (nur lesend)
 
         Aufruf ohne Parameter startet die Oberfläche.
@@ -39,6 +42,7 @@ internal static class Headless
           --grosse-gruppen <Liste>    weitere Gruppen (SID oder DOMÄNE\Gruppe), die wie
                                       „Domänen-Benutzer“ bewertet werden, z. B. „Alle Mitarbeiter“
           --demo                      Bericht mit Beispieldaten erzeugen
+          --sprache de|en             Sprache der Ausgabe und des Berichts (Standard: Systemsprache)
           --hilfe                     diese Hilfe
 
         Rückgabewert: 0 = vollständig geprüft, keine kritischen Befunde, 1 = kritische Befunde,
@@ -52,14 +56,50 @@ internal static class Headless
           MVC-PQC-Check.exe --kunde "Beispiel GmbH" --ca CA01 --tls web01.example.local:443 --ausgabe D:\Berichte
         """;
 
+    private const string HilfeEn = """
+        MVC PQC-Check – cryptography inventory (read-only)
+
+        Running without parameters starts the user interface.
+
+        Parameters:
+          --profile <path or name>    use a customer profile (JSON)
+          --kunde <name>              customer name for the report
+          --ca <name[,name]>          check only these certification authorities
+          --dc <server>               use a specific domain controller
+          --tls <server:port[,...]>   additional TLS endpoints
+          --checks <list>             CA,Vorlagen,Zertifikate,Kerberos,Tls,Lokal,Iis
+                                      (default: all except Zertifikate; "Alle" = including Zertifikate)
+          --with-issued               also check "Issued certificates" (off by default)
+          --output <folder>           output folder for the report (the report folder gets
+                                      permissions only for you, SYSTEM and Administrators)
+          --no-names                  replace service accounts and certificate holders/requesters
+                                      with numbers (partial: server, CA, template and customer names
+                                      and the checking user remain in the report)
+          --large-groups <list>       further groups (SID or DOMAIN\group) rated like
+                                      "Domain Users", e.g. "All Staff"
+          --demo                      create a report with demo data
+          --language de|en            language of the output and the report (default: system language)
+          --help                      this help
+
+        Exit code: 0 = completely checked, no critical findings, 1 = critical findings,
+                   2 = error, 3 = invalid parameters, 4 = not completely checked
+
+        Notes: The report contains vulnerabilities, service accounts and – with "Zertifikate" – the names
+        of all certificate holders. "Zertifikate" reads the entire CA database (load on the CA, requires
+        administrative permissions) and is therefore off by default; enable it with --with-issued.
+
+        Example:
+          MVC-PQC-Check.exe --kunde "Example Ltd" --ca CA01 --tls web01.example.local:443 --output D:\Reports
+        """;
+
     public static int Run(string[] args, StartupGuard.Result guard)
     {
         AttachConsole(AttachParentProcess);
         Console.WriteLine();
-        foreach (var w in guard.Warnings) Console.WriteLine($"WARNUNG: {w}");
+        foreach (var w in guard.Warnings) Console.WriteLine(L.T($"WARNUNG: {w}", $"WARNING: {w}"));
         if (guard.Block)
         {
-            foreach (var p in guard.Problems) Console.Error.WriteLine($"SICHERHEIT: {p}");
+            foreach (var p in guard.Problems) Console.Error.WriteLine(L.T($"SICHERHEIT: {p}", $"SECURITY: {p}"));
             return 2;
         }
         try
@@ -89,9 +129,11 @@ internal static class Headless
 
             var files = ReportWriter.WriteAll(result, opt.Output);
             Console.WriteLine();
-            if (files.Warnung.Length > 0) Console.WriteLine($"WARNUNG: {files.Warnung}");
-            Console.WriteLine($"Gesamturteil: {result.Gesamturteil}");
-            Console.WriteLine($"Nicht geprüft: {result.Count(Rating.NichtGeprueft)}   Kritisch: {result.Count(Rating.Kritisch)}   Handeln: {result.Count(Rating.Handeln)}   Hinweis: {result.Count(Rating.Hinweis)}   OK: {result.Count(Rating.OK)}   nicht quantensicher: {result.CountNotQuantumSafe()}");
+            if (files.Warnung.Length > 0) Console.WriteLine(L.T($"WARNUNG: {files.Warnung}", $"WARNING: {files.Warnung}"));
+            Console.WriteLine(L.T($"Gesamturteil: {result.Gesamturteil}", $"Overall result: {result.Gesamturteil}"));
+            Console.WriteLine(L.T(
+                $"Nicht geprüft: {result.Count(Rating.NichtGeprueft)}   Kritisch: {result.Count(Rating.Kritisch)}   Handeln: {result.Count(Rating.Handeln)}   Hinweis: {result.Count(Rating.Hinweis)}   OK: {result.Count(Rating.OK)}   nicht quantensicher: {result.CountNotQuantumSafe()}",
+                $"Not checked: {result.Count(Rating.NichtGeprueft)}   Critical: {result.Count(Rating.Kritisch)}   Action: {result.Count(Rating.Handeln)}   Note: {result.Count(Rating.Hinweis)}   OK: {result.Count(Rating.OK)}   not quantum-safe: {result.CountNotQuantumSafe()}"));
             Console.WriteLine($"Excel: {files.Excel}");
             Console.WriteLine($"HTML : {files.Html}");
             Console.WriteLine($"CBOM : {files.Cbom}");
@@ -99,7 +141,7 @@ internal static class Headless
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"FEHLER: {ex.Message}");
+            Console.Error.WriteLine(L.T($"FEHLER: {ex.Message}", $"ERROR: {ex.Message}"));
             return 2;
         }
     }
@@ -131,7 +173,7 @@ internal static class Headless
         for (var i = 0; i < args.Length; i++)
         {
             var a = args[i].ToLowerInvariant().TrimStart('-', '/');
-            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"Wert fehlt für {args[i]}");
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException(L.T($"Wert fehlt für {args[i]}", $"Value missing for {args[i]}"));
             switch (a)
             {
                 case "hilfe" or "help" or "h" or "?":
@@ -143,7 +185,7 @@ internal static class Headless
                 case "profil" or "profile":
                     var p = Next();
                     var path = File.Exists(p) ? p : ProfileStore.List().FirstOrDefault(e => e.Name.Equals(p, StringComparison.OrdinalIgnoreCase))?.Path;
-                    if (path is null) throw new FileNotFoundException($"Profil nicht gefunden: {p}");
+                    if (path is null) throw new FileNotFoundException(L.T($"Profil nicht gefunden: {p}", $"Profile not found: {p}"));
                     var loaded = ProfileStore.Load(path);
                     // bereits gesetzte Einzelangaben nicht überschreiben
                     loaded.CaNamen.AddRange(o.Profile.CaNamen);
@@ -181,8 +223,18 @@ internal static class Headless
                 case "ausgabe" or "output":
                     o.Output = Next();
                     break;
+                case "sprache" or "language":
+                    var s = Next();
+                    if (L.Parse(s) is not { } sprache)
+                    {
+                        Console.Error.WriteLine(L.T($"Ungültige Sprache: {s} (erlaubt: de, en)", $"Invalid language: {s} (allowed: de, en)"));
+                        return null;
+                    }
+                    // in der Regel schon beim Start gesetzt (App.OnStartup), hier für Aufrufe ohne diesen Weg
+                    L.SetDefault(sprache);
+                    break;
                 default:
-                    Console.Error.WriteLine($"Unbekannter Parameter: {args[i]}");
+                    Console.Error.WriteLine(L.T($"Unbekannter Parameter: {args[i]}", $"Unknown parameter: {args[i]}"));
                     return null;
             }
         }

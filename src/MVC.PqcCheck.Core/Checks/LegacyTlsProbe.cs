@@ -123,32 +123,33 @@ internal static class LegacyTlsProbe
     {
         var name = Name(version);
         if (response.Length == 0)
-            return new(LegacyTlsResult.Unklar, $"{name}: Server hat die Verbindung ohne Antwort beendet", Gegenprobe: true);
+            return new(LegacyTlsResult.Unklar, L.T($"{name}: Server hat die Verbindung ohne Antwort beendet", $"{name}: server closed the connection without a response"), Gegenprobe: true);
 
         if (response[0] == 0x15)
         {
-            if (response.Length < 7) return new(LegacyTlsResult.Unklar, $"{name}: Alert unvollständig");
+            if (response.Length < 7) return new(LegacyTlsResult.Unklar, L.T($"{name}: Alert unvollständig", $"{name}: alert incomplete"));
             var code = response[6];
             return code == 70
-                ? new(LegacyTlsResult.Abgelehnt, $"{name}: Server lehnt die Version ab (Alert 70 protocol_version)")
-                : new(LegacyTlsResult.Unklar, $"{name}: Server antwortet mit Alert {code}{(code == 40 ? " (handshake_failure)" : "")} – Version nicht eindeutig abgelehnt", Gegenprobe: true);
+                ? new(LegacyTlsResult.Abgelehnt, L.T($"{name}: Server lehnt die Version ab (Alert 70 protocol_version)", $"{name}: server rejects the version (alert 70 protocol_version)"))
+                : new(LegacyTlsResult.Unklar, L.T($"{name}: Server antwortet mit Alert {code}{(code == 40 ? " (handshake_failure)" : "")} – Version nicht eindeutig abgelehnt",
+                    $"{name}: server responds with alert {code}{(code == 40 ? " (handshake_failure)" : "")} – version not clearly rejected"), Gegenprobe: true);
         }
 
         if (response[0] == 0x16)
         {
-            if (response.Length < 11) return new(LegacyTlsResult.Unklar, $"{name}: Antwort zu kurz");
-            if (response[5] != 0x02) return new(LegacyTlsResult.Unklar, $"{name}: unerwartete Handshake-Nachricht {response[5]}");
+            if (response.Length < 11) return new(LegacyTlsResult.Unklar, L.T($"{name}: Antwort zu kurz", $"{name}: response too short"));
+            if (response[5] != 0x02) return new(LegacyTlsResult.Unklar, L.T($"{name}: unerwartete Handshake-Nachricht {response[5]}", $"{name}: unexpected handshake message {response[5]}"));
             var server = BinaryPrimitives.ReadUInt16BigEndian(response.Slice(9, 2));
-            if (server == version) return new(LegacyTlsResult.Angeboten, $"{name}: Server nimmt die Version an");
+            if (server == version) return new(LegacyTlsResult.Angeboten, L.T($"{name}: Server nimmt die Version an", $"{name}: server accepts the version"));
             // SSL 3.0 oder älter ist ein eigener, schwerer Befund
-            if (server <= Ssl30) return new(LegacyTlsResult.Aelter, $"{name}: Server antwortet mit {Name(server)}");
+            if (server <= Ssl30) return new(LegacyTlsResult.Aelter, L.T($"{name}: Server antwortet mit {Name(server)}", $"{name}: server responds with {Name(server)}"));
             // Andere ältere TLS-Version (z. B. TLS 1.0 auf eine 1.1-Anfrage): diese Version kann der Server nicht;
             // die ältere Version prüft der eigene Durchgang für sie
-            if (server < version) return new(LegacyTlsResult.Abgelehnt, $"{name}: Server antwortet nur mit {Name(server)}");
-            return new(LegacyTlsResult.Unklar, $"{name}: Server antwortet regelwidrig mit {Name(server)}");
+            if (server < version) return new(LegacyTlsResult.Abgelehnt, L.T($"{name}: Server antwortet nur mit {Name(server)}", $"{name}: server responds only with {Name(server)}"));
+            return new(LegacyTlsResult.Unklar, L.T($"{name}: Server antwortet regelwidrig mit {Name(server)}", $"{name}: server responds non-compliantly with {Name(server)}"));
         }
 
-        return new(LegacyTlsResult.Unklar, $"{name}: Antwort ist kein TLS (erstes Byte 0x{response[0]:X2})");
+        return new(LegacyTlsResult.Unklar, L.T($"{name}: Antwort ist kein TLS (erstes Byte 0x{response[0]:X2})", $"{name}: response is not TLS (first byte 0x{response[0]:X2})"));
     }
 
     /// <summary>
@@ -162,8 +163,10 @@ internal static class LegacyTlsProbe
 
         var control = Exchange(host, port, Tls12, timeoutMs, gegenprobe: true);
         return control.Ergebnis == LegacyTlsResult.Angeboten
-            ? new(LegacyTlsResult.Abgelehnt, $"{first.Grund}; Gegenprobe: TLS 1.2 angenommen – Ablehnung ist versionsbedingt")
-            : new(LegacyTlsResult.Unklar, $"{first.Grund}; Gegenprobe mit TLS 1.2 ohne Ergebnis ({control.Grund})");
+            ? new(LegacyTlsResult.Abgelehnt, L.T($"{first.Grund}; Gegenprobe: TLS 1.2 angenommen – Ablehnung ist versionsbedingt",
+                $"{first.Grund}; control probe: TLS 1.2 accepted – rejection is due to the version"))
+            : new(LegacyTlsResult.Unklar, L.T($"{first.Grund}; Gegenprobe mit TLS 1.2 ohne Ergebnis ({control.Grund})",
+                $"{first.Grund}; control probe with TLS 1.2 without result ({control.Grund})"));
     }
 
     private static LegacyTlsProbeResult Exchange(string host, int port, ushort version, int timeoutMs, bool gegenprobe)
@@ -174,7 +177,7 @@ internal static class LegacyTlsProbe
             using var client = new TcpClient();
             var connect = client.ConnectAsync(host, port);
             if (!connect.Wait(timeoutMs) || !client.Connected)
-                return new(LegacyTlsResult.Unklar, $"{name}: Zeitüberschreitung beim Verbindungsaufbau");
+                return new(LegacyTlsResult.Unklar, L.T($"{name}: Zeitüberschreitung beim Verbindungsaufbau", $"{name}: timeout while connecting"));
 
             client.ReceiveTimeout = timeoutMs;
             client.SendTimeout = timeoutMs;
@@ -191,10 +194,12 @@ internal static class LegacyTlsProbe
                 catch (IOException ex) when (ex.InnerException is SocketException se)
                 {
                     if (se.SocketErrorCode == SocketError.TimedOut)
-                        return new(LegacyTlsResult.Unklar, read > 0 ? $"{name}: Zeitüberschreitung, Antwort unvollständig" : $"{name}: Zeitüberschreitung, keine Antwort");
+                        return new(LegacyTlsResult.Unklar, read > 0
+                            ? L.T($"{name}: Zeitüberschreitung, Antwort unvollständig", $"{name}: timeout, response incomplete")
+                            : L.T($"{name}: Zeitüberschreitung, keine Antwort", $"{name}: timeout, no response"));
                     if (se.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted)
                         return read > 0 ? Evaluate(buffer.AsSpan(0, read), version)
-                                        : new(LegacyTlsResult.Unklar, $"{name}: Server hat die Verbindung zurückgesetzt", Gegenprobe: true);
+                                        : new(LegacyTlsResult.Unklar, L.T($"{name}: Server hat die Verbindung zurückgesetzt", $"{name}: server reset the connection"), Gegenprobe: true);
                     throw;
                 }
                 if (n == 0) break;

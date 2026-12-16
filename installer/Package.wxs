@@ -7,12 +7,12 @@
            Language="1031"
            Codepage="1252">
 
-    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von MVC PQC-Check ist bereits installiert." />
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von MVC PQC-Check ist bereits installiert. / A newer version of MVC PQC-Check is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="AppIcon.ico" SourceFile="..\src\MVC.PqcCheck.App\app.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mvc-projekte/mvc-pqc-check" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mvc-projekte/pqc-check" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="MvcFolder" Name="MVC Computertechnik">
@@ -27,6 +27,9 @@
       <Component Id="Readme" Guid="8f6c0a24-2d17-4b0e-a3c5-6d9e1f2b7a41">
         <File Id="ReadmeFile" Source="$(var.AppPublishDir)README.md" KeyPath="yes" />
       </Component>
+      <Component Id="ReadmeDe" Guid="88320867-c204-4a6c-bd8e-0536d105c6d3">
+        <File Id="ReadmeDeFile" Source="$(var.AppPublishDir)README.de.md" KeyPath="yes" />
+      </Component>
       <Component Id="License" Guid="c4e9a7b3-0f52-4e18-b6d1-9a2c3e5f7d82">
         <File Id="LicenseFile" Source="$(var.AppPublishDir)LICENSE" Name="LICENSE.txt" KeyPath="yes" />
       </Component>
@@ -35,7 +38,7 @@
     <!-- Startmenü-Verknüpfung (nicht angekündigt, damit das Symbol nicht die ganze EXE ins MSI kopiert) -->
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenu" Guid="e2a7d915-4c3b-4f80-8b6e-0d5f2a9c1e73">
-        <Shortcut Id="StartMenuShortcut" Name="MVC PQC-Check" Description="Kryptografie-Inventur und Post-Quanten-Bereitschaft"
+        <Shortcut Id="StartMenuShortcut" Name="MVC PQC-Check" Description="Kryptografie-Inventur und Post-Quanten-Bereitschaft / Cryptography inventory and post-quantum readiness"
                   Target="[INSTALLFOLDER]MVC-PQC-Check.exe" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\MVC Computertechnik\PQC-Check" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>

@@ -1,6 +1,6 @@
 <Project>
   <!-- Eigene Einstellungen für den Installer (Einstellungen der C#-Projekte nicht übernehmen) -->
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">0.4.0</Version>
+    <Version Condition="'$(Version)' == ''">0.5.0</Version>
   </PropertyGroup>
 </Project>

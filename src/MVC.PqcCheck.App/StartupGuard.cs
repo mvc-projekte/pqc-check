@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using MVC.PqcCheck.Core;
 
 // Eigene P/Invokes nur aus System32 laden
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -45,13 +46,25 @@ internal static class StartupGuard
 {
     public enum SignatureState { Signed, Unsigned, Invalid }
 
-    public sealed record Result(bool Block, List<string> Problems, List<string> Warnings, SignatureState Signature, string Publisher)
+    /// <summary>Meldung in beiden Sprachen; der Text folgt der aktuellen Sprache (auch nach dem Umschalten in der Oberfläche).</summary>
+    public sealed record Message(string De, string En)
     {
+        public string Text => L.T(De, En);
+    }
+
+    public sealed record Result(bool Block, List<Message> ProblemMessages, List<Message> WarningMessages, SignatureState Signature, string Publisher)
+    {
+        /// <summary>Meldungen, die den Start verhindern – in der aktuellen Sprache.</summary>
+        public List<string> Problems => ProblemMessages.Select(m => m.Text).ToList();
+
+        /// <summary>Warnungen der Startprüfung – in der aktuellen Sprache.</summary>
+        public List<string> Warnings => WarningMessages.Select(m => m.Text).ToList();
+
         public string SignatureText => Signature switch
         {
-            SignatureState.Signed => $"signiert: {Publisher}",
-            SignatureState.Unsigned => "nicht signiert",
-            _ => "Signatur ungültig",
+            SignatureState.Signed => L.T($"signiert: {Publisher}", $"signed: {Publisher}"),
+            SignatureState.Unsigned => L.T("nicht signiert", "not signed"),
+            _ => L.T("Signatur ungültig", "signature invalid"),
         };
     }
 
@@ -66,8 +79,9 @@ internal static class StartupGuard
 
     public static Result Check()
     {
-        var problems = new List<string>();
-        var warnings = new List<string>();
+        // Meldungen in beiden Sprachen festhalten, damit die Oberfläche sie beim Umschalten der Sprache neu anzeigen kann
+        var problems = new List<Message>();
+        var warnings = new List<Message>();
         var exe = Environment.ProcessPath ?? "";
         var dir = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory;
 
@@ -75,11 +89,15 @@ internal static class StartupGuard
         var (state, publisher) = VerifySignature(exe);
         if (state == SignatureState.Invalid)
         {
-            problems.Add("Die Signatur dieser Programmdatei ist ungültig. Die Datei wurde möglicherweise verändert. Bitte das Programm neu herunterladen.");
+            problems.Add(new Message(
+                "Die Signatur dieser Programmdatei ist ungültig. Die Datei wurde möglicherweise verändert. Bitte das Programm neu herunterladen.",
+                "The signature of this program file is invalid. The file may have been modified. Please download the program again."));
         }
         else if (state == SignatureState.Unsigned)
         {
-            warnings.Add("Diese Programmdatei ist nicht signiert. Nur Versionen aus vertrauenswürdiger Quelle verwenden.");
+            warnings.Add(new Message(
+                "Diese Programmdatei ist nicht signiert. Nur Versionen aus vertrauenswürdiger Quelle verwenden.",
+                "This program file is not signed. Only use versions from a trusted source."));
         }
 
         // 2) Fremde DLL-Dateien neben der EXE (die offizielle Version bringt keine mit)
@@ -88,23 +106,35 @@ internal static class StartupGuard
             var dlls = Directory.GetFiles(dir, "*.dll").Select(Path.GetFileName).ToList();
             if (dlls.Count > 0)
             {
-                problems.Add($"Im Programmordner liegen fremde DLL-Dateien ({string.Join(", ", dlls.Take(5))}). " +
-                             "Aus Sicherheitsgründen startet das Programm nicht. Bitte in einen eigenen, leeren Ordner entpacken oder das MSI verwenden.");
+                var liste = string.Join(", ", dlls.Take(5));
+                problems.Add(new Message(
+                    $"Im Programmordner liegen fremde DLL-Dateien ({liste}). " +
+                    "Aus Sicherheitsgründen startet das Programm nicht. Bitte in einen eigenen, leeren Ordner entpacken oder das MSI verwenden.",
+                    $"Unknown DLL files are located in the program folder ({liste}). " +
+                    "For security reasons the program does not start. Please extract it to a separate, empty folder or use the MSI."));
             }
         }
         catch (Exception ex)
         {
-            warnings.Add($"Programmordner konnte nicht geprüft werden: {ex.Message}");
+            warnings.Add(new Message(
+                $"Programmordner konnte nicht geprüft werden: {ex.Message}",
+                $"The program folder could not be checked: {ex.Message}"));
         }
 
         // 3) Als Administrator nur aus einem Ordner, in den normale Benutzer nicht schreiben dürfen
         if (IsElevated() && IsWritableByLowPrivileged(dir))
         {
-            problems.Add("Das Programm läuft als Administrator aus einem Ordner, in den normale Benutzer schreiben dürfen. " +
-                         "Dort könnten fremde Dateien untergeschoben werden. Bitte das MSI installieren oder in einen geschützten Ordner kopieren.");
+            problems.Add(new Message(
+                "Das Programm läuft als Administrator aus einem Ordner, in den normale Benutzer schreiben dürfen. " +
+                "Dort könnten fremde Dateien untergeschoben werden. Bitte das MSI installieren oder in einen geschützten Ordner kopieren.",
+                "The program is running as administrator from a folder that standard users can write to. " +
+                "Unknown files could be planted there. Please install the MSI or copy the program to a protected folder."));
         }
 
-        if (!DllHardening.Applied) warnings.Add("Der DLL-Suchpfad konnte nicht eingeschränkt werden.");
+        if (!DllHardening.Applied)
+        {
+            warnings.Add(new Message("Der DLL-Suchpfad konnte nicht eingeschränkt werden.", "The DLL search path could not be restricted."));
+        }
 
         return new Result(problems.Count > 0, problems, warnings, state, publisher);
     }

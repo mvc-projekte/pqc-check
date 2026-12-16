@@ -78,7 +78,7 @@ jobs:
           dotnet publish src/MVC.PqcCheck.App/MVC.PqcCheck.App.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
             -p:DebugType=none -o artifacts/portable
-          Copy-Item README.md, LICENSE, SECURITY.md artifacts/portable/
+          Copy-Item README.md, README.de.md, LICENSE, SECURITY.md artifacts/portable/
           # Die portable Ausgabe darf keine DLLs enthalten (sonst würde die Startsperre greifen)
           if (Get-ChildItem artifacts/portable -Filter *.dll) { throw 'Unerwartete DLLs in der portablen Ausgabe' }
           Get-ChildItem artifacts/portable | Format-Table Name, Length
@@ -143,6 +143,18 @@ jobs:
           Write-Host "Demo: $rc"
           if ($rc -ne 1) { throw "Demo sollte 1 liefern, war $rc" }
           if (-not (Get-ChildItem artifacts/demo -Recurse -Filter *.xlsx)) { throw 'Kein Excel-Bericht erzeugt' }
+
+          # 1b) Demo in beiden Sprachen -> 1; ungültige Sprache -> 3 (falsche Parameter)
+          foreach ($lang in 'de', 'en') {
+            $rc = Run "$safe\MVC-PQC-Check.exe" @('--demo', '--sprache', $lang, '--ausgabe', "$env:RUNNER_TEMP\demo-$lang")
+            Write-Host "Demo ($lang): $rc"
+            if ($rc -ne 1) { throw "Demo ($lang) sollte 1 liefern, war $rc" }
+          }
+          $html = Get-ChildItem "$env:RUNNER_TEMP\demo-en" -Recurse -Filter *.html | Select-Object -First 1
+          if (-not (Select-String -Path $html.FullName -Pattern 'lang="en"' -Quiet)) { throw 'Englischer Bericht ohne lang="en"' }
+          $rc = Run "$safe\MVC-PQC-Check.exe" @('--demo', '--sprache', 'xx')
+          Write-Host "Ungültige Sprache: $rc"
+          if ($rc -ne 3) { throw "Ungültige Sprache sollte 3 liefern, war $rc" }
 
           # 2) Oberfläche startet und bleibt offen
           $p = Start-Process "$safe\MVC-PQC-Check.exe" -PassThru

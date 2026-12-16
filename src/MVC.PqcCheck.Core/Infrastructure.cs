@@ -45,8 +45,8 @@ internal sealed class AdContext
         var srv = server?.Trim() ?? "";
         if (srv.Length > 0) EnsureDomainController(srv);
         using var rootDse = new DirectoryEntry(Path(srv, "RootDSE"), null, null, Auth);
-        var configNc = rootDse.Properties["configurationNamingContext"].Value as string ?? throw new InvalidOperationException("RootDSE ohne configurationNamingContext");
-        var defaultNc = rootDse.Properties["defaultNamingContext"].Value as string ?? throw new InvalidOperationException("RootDSE ohne defaultNamingContext");
+        var configNc = rootDse.Properties["configurationNamingContext"].Value as string ?? throw new InvalidOperationException(L.T("RootDSE ohne configurationNamingContext", "RootDSE without configurationNamingContext"));
+        var defaultNc = rootDse.Properties["defaultNamingContext"].Value as string ?? throw new InvalidOperationException(L.T("RootDSE ohne defaultNamingContext", "RootDSE without defaultNamingContext"));
         var dcHost = rootDse.Properties["dnsHostName"].Value as string ?? "";
         var schemaNc = rootDse.Properties["schemaNamingContext"].Value as string ?? "";
         var rootNc = rootDse.Properties["rootDomainNamingContext"].Value as string ?? "";
@@ -104,7 +104,7 @@ internal sealed class AdContext
     /// </summary>
     private static void EnsureDomainController(string server)
     {
-        if (!InputGuard.IsHostName(server)) throw new ArgumentException($"Ungültiger Name für den Domain Controller: {server}");
+        if (!InputGuard.IsHostName(server)) throw new ArgumentException(L.T($"Ungültiger Name für den Domain Controller: {server}", $"Invalid name for the domain controller: {server}"));
         using var domain = System.DirectoryServices.ActiveDirectory.Domain.GetCurrentDomain();
         foreach (System.DirectoryServices.ActiveDirectory.DomainController dc in domain.DomainControllers)
         {
@@ -112,7 +112,8 @@ internal sealed class AdContext
             if (name.Equals(server, StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith(server + ".", StringComparison.OrdinalIgnoreCase)) return;
         }
-        throw new InvalidOperationException($"„{server}“ ist kein Domain Controller der Domäne {domain.Name}. Aus Sicherheitsgründen wird keine Verbindung aufgebaut.");
+        throw new InvalidOperationException(L.T($"„{server}“ ist kein Domain Controller der Domäne {domain.Name}. Aus Sicherheitsgründen wird keine Verbindung aufgebaut.",
+            $"“{server}” is not a domain controller of the domain {domain.Name}. For security reasons, no connection is established."));
     }
 
     private static string Path(string server, string dn) => string.IsNullOrEmpty(server) ? $"LDAP://{dn}" : $"LDAP://{server}/{dn}";
@@ -194,13 +195,13 @@ internal static class CertUtil
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("certutil.exe konnte nicht gestartet werden");
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException(L.T("certutil.exe konnte nicht gestartet werden", "certutil.exe could not be started"));
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
         if (!p.WaitForExit((int)timeout.TotalMilliseconds))
         {
             try { p.Kill(true); } catch { }
-            return new Output(-1, "Zeitüberschreitung bei certutil");
+            return new Output(-1, L.T("Zeitüberschreitung bei certutil", "certutil timed out"));
         }
         Task.WaitAll(stdout, stderr);
         return new Output(p.ExitCode, stdout.Result + stderr.Result);

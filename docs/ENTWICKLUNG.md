@@ -23,7 +23,7 @@ dotnet publish src/MVC.PqcCheck.App/MVC.PqcCheck.App.csproj -c Release -r win-x6
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true ^
   -p:DebugType=none -o artifacts\portable
 
-copy README.md artifacts\portable\ & copy LICENSE artifacts\portable\
+copy README.md artifacts\portable\ & copy README.de.md artifacts\portable\ & copy LICENSE artifacts\portable\
 dotnet build installer\MVC.PqcCheck.Installer.wixproj -c Release -p:AppPublishDir=%CD%\artifacts\portable\ -o artifacts\msi
 ```
 

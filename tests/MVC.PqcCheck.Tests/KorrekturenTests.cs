@@ -521,24 +521,56 @@ public class OhneNachladenTests
 
 public class ChangeHinweisTests
 {
-    [Theory]
-    [InlineData(CaInspector.EmpfehlungEsc6)]
-    [InlineData(CaInspector.EmpfehlungEsc11)]
-    [InlineData(CaInspector.EmpfehlungHash)]
-    public void CA_Empfehlungen_sind_Change_ohne_Sofortbefehl(string empfehlung)
+    // Die Texte sind seit 0.5.0 zweisprachige Eigenschaften (keine Konstanten mehr), daher über einen Schlüssel.
+    private static string Empfehlung(string key) => key switch
     {
+        "Esc6" => CaInspector.EmpfehlungEsc6,
+        "Esc11" => CaInspector.EmpfehlungEsc11,
+        _ => CaInspector.EmpfehlungHash,
+    };
+
+    private static string Befehl(string key) => key switch
+    {
+        "Esc6" => CaInspector.BefehlEsc6,
+        "Esc11" => CaInspector.BefehlEsc11,
+        _ => CaInspector.BefehlHash,
+    };
+
+    [Theory]
+    [InlineData("Esc6")]
+    [InlineData("Esc11")]
+    [InlineData("Hash")]
+    public void CA_Empfehlungen_sind_Change_ohne_Sofortbefehl(string key)
+    {
+        var empfehlung = Empfehlung(key);
         Assert.Contains(CaInspector.ChangeCa, empfehlung);
         Assert.DoesNotContain("certutil", empfehlung);
     }
 
     [Theory]
-    [InlineData(CaInspector.BefehlEsc6)]
-    [InlineData(CaInspector.BefehlEsc11)]
-    [InlineData(CaInspector.BefehlHash)]
-    public void Befehle_stehen_nur_in_den_Details_mit_Freigabe(string befehl)
+    [InlineData("Esc6")]
+    [InlineData("Esc11")]
+    [InlineData("Hash")]
+    public void Befehle_stehen_nur_in_den_Details_mit_Freigabe(string key)
     {
+        var befehl = Befehl(key);
         Assert.StartsWith("Befehl (nach Freigabe des Change): certutil -setreg ", befehl);
         Assert.Contains("CA-Dienst neu starten", befehl);
+    }
+
+    [Theory]
+    [InlineData("Esc6")]
+    [InlineData("Esc11")]
+    [InlineData("Hash")]
+    public void Englisch_Empfehlungen_und_Befehle(string key)
+    {
+        using var _ = L.Use(Language.En);
+        var empfehlung = Empfehlung(key);
+        Assert.Contains(CaInspector.ChangeCa, empfehlung);
+        Assert.DoesNotContain("certutil", empfehlung);
+        Assert.DoesNotContain("Change planen", empfehlung);
+        Assert.Contains("certutil -setreg ", Befehl(key));
+        Assert.DoesNotContain("Befehl", Befehl(key));
     }
 }
 

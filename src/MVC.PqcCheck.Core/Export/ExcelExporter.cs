@@ -11,8 +11,15 @@ namespace MVC.PqcCheck.Core.Export;
 /// </summary>
 public static class ExcelExporter
 {
-    public static readonly string[] FindingColumns = ["Bereich", "Objekt", "Prüfung", "Wert", "Bewertung", "Quantensicher", "Empfehlung", "Details"];
+    /// <summary>Spaltennamen des Blatts „Befunde“ und der CSV-Kopfzeile in der aktuellen Sprache.</summary>
+    public static string[] FindingColumns => L.En
+        ? ["Area", "Object", "Check", "Value", "Rating", "Quantum-safe", "Recommendation", "Details"]
+        : ["Bereich", "Objekt", "Prüfung", "Wert", "Bewertung", "Quantensicher", "Empfehlung", "Details"];
 
+    /// <summary>Blattname der Befunde (wird in den Formeln der Übersicht verwendet).</summary>
+    private static string BefundeBlatt => L.T("Befunde", "Findings");
+
+    // Farbe nach Text der Bewertung bzw. „Quantensicher“ – beide Sprachen, weil die Tabellen in der Sprache der Befunde stehen
     private static readonly Dictionary<string, int> StyleByText = new()
     {
         ["Kritisch"] = 2,
@@ -23,23 +30,40 @@ public static class ExcelExporter
         ["Nicht geprüft"] = 9,
         ["Ja"] = 5,
         ["Nein"] = 4,
+        ["Critical"] = 2,
+        ["Action"] = 3,
+        ["Note"] = 4,
+        ["Not checked"] = 9,
+        ["Yes"] = 5,
+        ["No"] = 4,
     };
 
-    private static readonly Dictionary<string, double> Widths = new()
+    /// <summary>Spalten, deren Zellen nach <see cref="StyleByText"/> eingefärbt werden (beide Sprachen).</summary>
+    private static readonly HashSet<string> StyledColumns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Bewertung", "Quantensicher", "Rating", "Quantum-safe", "Quantum safe",
+    };
+
+    private static readonly Dictionary<string, double> Widths = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Bereich"] = 22, ["Objekt"] = 36, ["Prüfung"] = 40, ["Wert"] = 48, ["Bewertung"] = 12, ["Quantensicher"] = 14,
         ["Empfehlung"] = 70, ["Details"] = 60, ["Name"] = 30, ["Aussteller"] = 40, ["Zweck"] = 45, ["Vorlage"] = 28,
         ["Anzeigename"] = 30, ["Registrieren dürfen (normale Benutzer)"] = 36, ["Endpunkt"] = 32, ["Antragsteller"] = 28, ["Cipher Suite"] = 36,
+        ["Area"] = 22, ["Object"] = 36, ["Check"] = 40, ["Value"] = 48, ["Rating"] = 12, ["Quantum-safe"] = 14,
+        ["Recommendation"] = 70, ["Issuer"] = 40, ["Purpose"] = 45, ["Template"] = 28,
+        ["Display name"] = 30, ["Endpoint"] = 32, ["Enrollee"] = 28, ["Requester"] = 28,
     };
 
     private const string Header = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
 
     public static void Write(CheckResult result, string path)
     {
+        // Bericht in der Sprache, in der die Befunde erzeugt wurden
+        using var _ = L.Use(result.Meta.Sprache);
         var sheets = new List<(string Name, string Xml)>
         {
-            ("Übersicht", Dashboard(result)),
-            ("Befunde", Sheet(FindingColumns, result.Findings.Select(f => new object?[]
+            (L.T("Übersicht", "Overview"), Dashboard(result)),
+            (BefundeBlatt, Sheet(FindingColumns, result.Findings.Select(f => new object?[]
                 { f.Bereich, f.Objekt, f.Pruefung, f.Wert, f.Bewertung.Text(), f.Quantensicher.Text(), f.Empfehlung, f.Details }))),
         };
         foreach (var t in result.Tables)
@@ -148,7 +172,7 @@ public static class ExcelExporter
         for (var i = 0; i < columns.Length; i++) sb.Append(Cell($"{Col(i)}1", columns[i], 1));
         sb.Append("</row>");
 
-        var styled = columns.Select(c => c is "Bewertung" or "Quantensicher").ToArray();
+        var styled = columns.Select(c => StyledColumns.Contains(c)).ToArray();
         var r = 2;
         foreach (var row in rows)
         {
@@ -171,18 +195,20 @@ public static class ExcelExporter
 
     private static string Dashboard(CheckResult result)
     {
-        string[] cats = ["Nicht geprüft", "Kritisch", "Handeln", "Hinweis", "OK", "Info"];
+        string[] cats = [Rating.NichtGeprueft.Text(), Rating.Kritisch.Text(), Rating.Handeln.Text(), Rating.Hinweis.Text(), Rating.OK.Text(), Rating.Info.Text()];
+        var blatt = BefundeBlatt;
         var colTotal = Col(cats.Length + 1);
         var colNotQs = Col(cats.Length + 2);
         var m = result.Meta;
         var sb = new StringBuilder(Header);
         sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
         sb.Append($"<cols><col min=\"1\" max=\"1\" width=\"30\" customWidth=\"1\"/><col min=\"2\" max=\"{cats.Length + 2}\" width=\"13\" customWidth=\"1\"/><col min=\"{cats.Length + 3}\" max=\"{cats.Length + 3}\" width=\"20\" customWidth=\"1\"/></cols><sheetData>");
-        sb.Append($"<row r=\"1\">{Cell("A1", "MVC PQC-Check – Kryptografie-Inventur", 7)}</row>");
-        sb.Append($"<row r=\"2\">{Cell("A2", $"Kunde: {m.Kunde}   ·   Stand: {m.Datum:dd.MM.yyyy HH:mm}   ·   Geprüft von {m.Benutzer} auf {m.Rechner}   ·   Version {m.Version}", 0)}</row>");
-        sb.Append($"<row r=\"3\">{Cell("A3", $"Gesamturteil: {result.Gesamturteil}", result.Vollstaendig ? 8 : 9)}</row>");
+        sb.Append($"<row r=\"1\">{Cell("A1", L.T("MVC PQC-Check – Kryptografie-Inventur", "MVC PQC-Check – Cryptography inventory"), 7)}</row>");
+        sb.Append($"<row r=\"2\">{Cell("A2", L.T($"Kunde: {m.Kunde}   ·   Stand: {m.Datum:dd.MM.yyyy HH:mm}   ·   Geprüft von {m.Benutzer} auf {m.Rechner}   ·   Version {m.Version}",
+                                                         $"Customer: {m.Kunde}   ·   As of: {Fmt.Date(m.Datum)} {m.Datum:HH:mm}   ·   Checked by {m.Benutzer} on {m.Rechner}   ·   Version {m.Version}"), 0)}</row>");
+        sb.Append($"<row r=\"3\">{Cell("A3", L.T($"Gesamturteil: {result.Gesamturteil}", $"Overall result: {result.Gesamturteil}"), result.Vollstaendig ? 8 : 9)}</row>");
 
-        string[] hdr = ["Bereich", .. cats, "Gesamt", "Nicht quantensicher"];
+        string[] hdr = [L.T("Bereich", "Area"), .. cats, L.T("Gesamt", "Total"), L.T("Nicht quantensicher", "Not quantum-safe")];
         sb.Append("<row r=\"4\">");
         for (var i = 0; i < hdr.Length; i++) sb.Append(Cell($"{Col(i)}4", hdr[i], 1));
         sb.Append("</row>");
@@ -194,15 +220,15 @@ public static class ExcelExporter
             for (var i = 0; i < cats.Length; i++)
             {
                 var col = Col(i + 1);
-                sb.Append($"<c r=\"{col}{row}\" s=\"{StyleByText[cats[i]]}\"><f>{X($"COUNTIFS(Befunde!$A:$A,$A{row},Befunde!$E:$E,{col}$4)")}</f></c>");
+                sb.Append($"<c r=\"{col}{row}\" s=\"{StyleByText[cats[i]]}\"><f>{X($"COUNTIFS({blatt}!$A:$A,$A{row},{blatt}!$E:$E,{col}$4)")}</f></c>");
             }
-            sb.Append($"<c r=\"{colTotal}{row}\" s=\"8\"><f>{X($"COUNTIF(Befunde!$A:$A,$A{row})")}</f></c>");
-            sb.Append($"<c r=\"{colNotQs}{row}\"><f>{X($"COUNTIFS(Befunde!$A:$A,$A{row},Befunde!$F:$F,\"Nein\")")}</f></c>");
+            sb.Append($"<c r=\"{colTotal}{row}\" s=\"8\"><f>{X($"COUNTIF({blatt}!$A:$A,$A{row})")}</f></c>");
+            sb.Append($"<c r=\"{colNotQs}{row}\"><f>{X($"COUNTIFS({blatt}!$A:$A,$A{row},{blatt}!$F:$F,\"{QuantumSafe.Nein.Text()}\")")}</f></c>");
             sb.Append("</row>");
             row++;
         }
         var end = row - 1;
-        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", "Summe", 1)}");
+        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", L.T("Summe", "Sum"), 1)}");
         for (var i = 1; i <= cats.Length + 2; i++)
         {
             var col = Col(i);
@@ -213,15 +239,17 @@ public static class ExcelExporter
         row += 2;
         (string Name, string Text, int Style)[] legend =
         [
-            ("Kritisch", "Sofort beheben – echte Angriffsmöglichkeit heute.", 2),
-            ("Handeln", "In den nächsten Wochen beheben.", 3),
-            ("Hinweis", "Heute sicher, aber verbessern (z. B. längere Schlüssel).", 4),
-            ("OK", "In Ordnung.", 5),
-            ("Info", "Nur zur Information.", 6),
-            ("Nicht geprüft", "Prüfung ist ausgefallen (keine Verbindung, keine Rechte, Fehler) – kein „in Ordnung“, nachholen.", 9),
-            ("Nicht quantensicher", "Heute sicher, muss bis 2030 (spätestens 2035) auf neue Verfahren umgestellt werden.", 4),
+            (Rating.Kritisch.Text(), L.T("Sofort beheben – echte Angriffsmöglichkeit heute.", "Fix immediately – real attack possible today."), 2),
+            (Rating.Handeln.Text(), L.T("In den nächsten Wochen beheben.", "Fix within the next few weeks."), 3),
+            (Rating.Hinweis.Text(), L.T("Heute sicher, aber verbessern (z. B. längere Schlüssel).", "Secure today, but improve (e.g. longer keys)."), 4),
+            (Rating.OK.Text(), L.T("In Ordnung.", "OK."), 5),
+            (Rating.Info.Text(), L.T("Nur zur Information.", "For information only."), 6),
+            (Rating.NichtGeprueft.Text(), L.T("Prüfung ist ausgefallen (keine Verbindung, keine Rechte, Fehler) – kein „in Ordnung“, nachholen.",
+                                              "Check failed (no connection, no permissions, error) – not “OK”, repeat it."), 9),
+            (L.T("Nicht quantensicher", "Not quantum-safe"), L.T("Heute sicher, muss bis 2030 (spätestens 2035) auf neue Verfahren umgestellt werden.",
+                                                                 "Secure today, must be migrated to new algorithms by 2030 (2035 at the latest)."), 4),
         ];
-        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", "Was bedeuten die Farben?", 8)}</row>");
+        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", L.T("Was bedeuten die Farben?", "What do the colours mean?"), 8)}</row>");
         row++;
         foreach (var (name, text, style) in legend)
         {
@@ -229,7 +257,7 @@ public static class ExcelExporter
             row++;
         }
         row++;
-        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", "Nicht Teil der Prüfung", 8)}</row>");
+        sb.Append($"<row r=\"{row}\">{Cell($"A{row}", L.T("Nicht Teil der Prüfung", "Not part of the check"), 8)}</row>");
         row++;
         foreach (var g in Grenzen.NichtTeilDerPruefung)
         {

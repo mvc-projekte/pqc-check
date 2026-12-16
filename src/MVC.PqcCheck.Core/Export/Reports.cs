@@ -6,6 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using MVC.PqcCheck.Core.Checks;
 
 namespace MVC.PqcCheck.Core.Export;
 
@@ -17,6 +18,8 @@ public static class ReportWriter
     /// <summary>Schreibt Excel, HTML, JSON und CSV in einen neuen Unterordner.</summary>
     public static ReportFiles WriteAll(CheckResult result, string outputFolder)
     {
+        // Alle Berichte in der Sprache, in der die Befunde erzeugt wurden (Datei- und Ordnernamen bleiben in beiden Sprachen gleich)
+        using var _ = L.Use(result.Meta.Sprache);
         var safe = Regex.Replace(result.Meta.Kunde ?? "", @"[^\w\-]+", "_").Trim('_');
         if (safe.Length == 0) safe = "Kunde";
         var dir = Path.Combine(outputFolder, $"{safe}_PQC-Check_{result.Meta.Datum:yyyyMMdd_HHmmss}");
@@ -52,7 +55,7 @@ public static class ReportWriter
         {
             var sec = new DirectorySecurity();
             sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            var me = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("Benutzer-SID unbekannt");
+            var me = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException(L.T("Benutzer-SID unbekannt", "User SID unknown"));
             foreach (var sid in new[] { me, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) })
             {
                 sec.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
@@ -62,13 +65,15 @@ public static class ReportWriter
             // Nachprüfen: Dateisysteme ohne Rechte (FAT/exFAT, manche Netzlaufwerke) verwerfen die Rechte ohne Fehler
             return IsProtected(dir, sec.GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(r => r.IdentityReference.Value).ToHashSet())
                 ? ""
-                : "Die Rechte am Berichtsordner ließen sich nicht einschränken (Dateisystem ohne Rechteverwaltung?). Der Bericht enthält Schwachstellen – Ordner selbst schützen.";
+                : L.T("Die Rechte am Berichtsordner ließen sich nicht einschränken (Dateisystem ohne Rechteverwaltung?). Der Bericht enthält Schwachstellen – Ordner selbst schützen.",
+                      "The permissions on the report folder could not be restricted (file system without permission management?). The report contains vulnerabilities – protect the folder yourself.");
         }
         catch (Exception ex)
         {
             // Der Bericht darf nicht verloren gehen: normal anlegen und warnen (scheitert auch das, bricht der Lauf mit Fehler ab)
             Directory.CreateDirectory(dir);
-            return $"Die Rechte am Berichtsordner konnten nicht eingeschränkt werden ({ex.Message}). Der Bericht enthält Schwachstellen – Ordner selbst schützen.";
+            return L.T($"Die Rechte am Berichtsordner konnten nicht eingeschränkt werden ({ex.Message}). Der Bericht enthält Schwachstellen – Ordner selbst schützen.",
+                       $"The permissions on the report folder could not be restricted ({ex.Message}). The report contains vulnerabilities – protect the folder yourself.");
         }
     }
 
@@ -123,6 +128,7 @@ public static class CsvExporter
 {
     public static void Write(CheckResult result, string path)
     {
+        using var _ = L.Use(result.Meta.Sprache);
         var sb = new StringBuilder();
         sb.AppendLine(string.Join(";", ExcelExporter.FindingColumns));
         foreach (var f in result.Findings)
@@ -138,6 +144,23 @@ public static class HtmlExporter
 {
     private static string E(object? s) => WebUtility.HtmlEncode(s?.ToString() ?? "");
 
+    private const string KurzDe = """
+        Dieser Bericht zeigt, welche Verschlüsselung im Netzwerk eingesetzt wird. <b>Kritisch</b> und <b>Handeln</b> sind heutige Schwachstellen.
+        <b>Nicht quantensicher</b> heißt: heute sicher, aber künftige Quantencomputer könnten das Verfahren knacken. Die EU empfiehlt die Umstellung bis 2030, spätestens 2035.
+        Das Programm hat nur gelesen und nichts verändert.
+        """;
+
+    private const string KurzEn = """
+        This report shows which encryption is used in the network. <b>Critical</b> and <b>Action</b> are current vulnerabilities.
+        <b>Not quantum-safe</b> means: secure today, but future quantum computers could break the algorithm. The EU recommends migrating by 2030, by 2035 at the latest.
+        The program only read data and changed nothing.
+        """;
+
+    /// <summary>Spaltenköpfe der Befundtabelle im HTML-Bericht (Reihenfolge wie die Zellen unten).</summary>
+    private static string[] BefundSpalten => L.En
+        ? ["Rating", "Area", "Object", "Check", "Value", "Quantum-safe", "Recommendation"]
+        : ["Bewertung", "Bereich", "Objekt", "Prüfung", "Wert", "Quantensicher", "Empfehlung"];
+
     public static void Write(CheckResult result, string path) =>
         File.WriteAllText(path, Render(result), new UTF8Encoding(true));
 
@@ -145,13 +168,14 @@ public static class HtmlExporter
     {
         if (t is null || t.Rows.Count == 0) return "";
         var sb = new StringBuilder();
-        var ratingCol = Array.IndexOf(t.Columns, "Bewertung");
+        // Spalte „Bewertung“ in beiden Sprachen erkennen
+        var ratingCol = Array.FindIndex(t.Columns, c => c is "Bewertung" or "Rating");
         sb.Append($"<div class=\"box\"><h2>{E(title)}</h2><table><tr>");
         foreach (var c in t.Columns) sb.Append($"<th>{E(c)}</th>");
         sb.Append("</tr>");
         foreach (var row in t.Rows)
         {
-            var cls = ratingCol >= 0 && ratingCol < row.Length ? E(row[ratingCol]) : "";
+            var cls = ratingCol >= 0 && ratingCol < row.Length ? RowClass(row[ratingCol]) : "";
             sb.Append($"<tr class=\"{cls}\">");
             for (var i = 0; i < t.Columns.Length; i++)
             {
@@ -164,13 +188,34 @@ public static class HtmlExporter
         return sb.ToString();
     }
 
+    /// <summary>
+    /// CSS-Klasse einer Tabellenzeile aus dem Text der Bewertung. Deutsch wie bisher der Text selbst;
+    /// Englisch der Name der Bewertung (Kritisch, Handeln, …, NichtGeprueft), damit die Farben gleich bleiben.
+    /// </summary>
+    private static string RowClass(object? value)
+    {
+        var text = value?.ToString() ?? "";
+        if (L.En)
+        {
+            foreach (var r in Enum.GetValues<Rating>())
+            {
+                if (r.Text() == text) return r.ToString();
+            }
+        }
+        return E(text);
+    }
+
     public static string Render(CheckResult result)
     {
+        // Bericht in der Sprache, in der die Befunde erzeugt wurden
+        using var _ = L.Use(result.Meta.Sprache);
+        var en = L.En;
         var m = result.Meta;
+        var stand = en ? $"{Fmt.Date(m.Datum)} {m.Datum:HH:mm}" : $"{m.Datum:dd.MM.yyyy HH:mm}";
         var logo = AppInfo.GetLogoPng() is { } png ? $"<img src=\"data:image/png;base64,{Convert.ToBase64String(png)}\" alt=\"MVC\" class=\"logo\">" : "";
         var sb = new StringBuilder();
         sb.Append($$"""
-            <!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+            <!DOCTYPE html><html lang="{{(en ? "en" : "de")}}"><head><meta charset="utf-8">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
             <meta name="referrer" content="no-referrer"><title>MVC PQC-Check – {{E(m.Kunde)}}</title>
             <style>
@@ -193,25 +238,25 @@ public static class HtmlExporter
             tr.Kritisch td.b{background:#FFC7CE}tr.Handeln td.b{background:#FCD5B4}tr.Hinweis td.b{background:#FFF2CC}tr.OK td.b{background:#C6EFCE}tr.Info td.b{background:#EDEDED}
             .small{font-size:12px;color:#555}
             </style></head><body>
-            <header>{{logo}}<div><h1>Kryptografie-Inventur &amp; Post-Quanten-Bereitschaft</h1>
-            <p>{{E(m.Kunde)}} · Stand {{m.Datum:dd.MM.yyyy HH:mm}} · geprüft von {{E(m.Benutzer)}} auf {{E(m.Rechner)}} · {{E(m.Tool)}} {{E(m.Version)}}</p></div></header>
+            <header>{{logo}}<div><h1>{{(en ? "Cryptography inventory &amp; post-quantum readiness" : "Kryptografie-Inventur &amp; Post-Quanten-Bereitschaft")}}</h1>
+            <p>{{E(m.Kunde)}} · {{(en ? "As of" : "Stand")}} {{stand}} · {{(en ? "checked by" : "geprüft von")}} {{E(m.Benutzer)}} {{(en ? "on" : "auf")}} {{E(m.Rechner)}} · {{E(m.Tool)}} {{E(m.Version)}}</p></div></header>
             <main>
-            <div class="box{{(result.Vollstaendig ? "" : " warn")}}"><h2>Gesamturteil: {{E(result.Gesamturteil)}}</h2>{{(result.Vollstaendig ? "" : "<p class=\"small\">Nicht geprüfte Bereiche sind kein „in Ordnung“. Sie stehen in den Befunden oben mit der Bewertung „Nicht geprüft“.</p>")}}</div>
+            <div class="box{{(result.Vollstaendig ? "" : " warn")}}"><h2>{{(en ? "Overall result" : "Gesamturteil")}}: {{E(result.Gesamturteil)}}</h2>{{(result.Vollstaendig ? "" : en
+                ? "<p class=\"small\">Areas that were not checked are not “OK”. They are listed in the findings above with the rating “Not checked”.</p>"
+                : "<p class=\"small\">Nicht geprüfte Bereiche sind kein „in Ordnung“. Sie stehen in den Befunden oben mit der Bewertung „Nicht geprüft“.</p>")}}</div>
             <div class="tiles">
-            <div class="tile n"><b>{{result.Count(Rating.NichtGeprueft)}}</b><span>Nicht geprüft – nachholen</span></div>
-            <div class="tile k"><b>{{result.Count(Rating.Kritisch)}}</b><span>Kritisch – sofort beheben</span></div>
-            <div class="tile h"><b>{{result.Count(Rating.Handeln)}}</b><span>Handeln – in den nächsten Wochen</span></div>
-            <div class="tile w"><b>{{result.Count(Rating.Hinweis)}}</b><span>Hinweis – verbessern</span></div>
+            <div class="tile n"><b>{{result.Count(Rating.NichtGeprueft)}}</b><span>{{(en ? "Not checked – repeat" : "Nicht geprüft – nachholen")}}</span></div>
+            <div class="tile k"><b>{{result.Count(Rating.Kritisch)}}</b><span>{{(en ? "Critical – fix immediately" : "Kritisch – sofort beheben")}}</span></div>
+            <div class="tile h"><b>{{result.Count(Rating.Handeln)}}</b><span>{{(en ? "Action – within the next few weeks" : "Handeln – in den nächsten Wochen")}}</span></div>
+            <div class="tile w"><b>{{result.Count(Rating.Hinweis)}}</b><span>{{(en ? "Note – improve" : "Hinweis – verbessern")}}</span></div>
             <div class="tile o"><b>{{result.Count(Rating.OK)}}</b><span>OK</span></div>
-            <div class="tile q"><b>{{result.CountNotQuantumSafe()}}</b><span>nicht quantensicher (bis 2030 umstellen)</span></div>
+            <div class="tile q"><b>{{result.CountNotQuantumSafe()}}</b><span>{{(en ? "not quantum-safe (migrate by 2030)" : "nicht quantensicher (bis 2030 umstellen)")}}</span></div>
             </div>
-            <div class="box"><h2>Kurz erklärt</h2><p class="small">
-            Dieser Bericht zeigt, welche Verschlüsselung im Netzwerk eingesetzt wird. <b>Kritisch</b> und <b>Handeln</b> sind heutige Schwachstellen.
-            <b>Nicht quantensicher</b> heißt: heute sicher, aber künftige Quantencomputer könnten das Verfahren knacken. Die EU empfiehlt die Umstellung bis 2030, spätestens 2035.
-            Das Programm hat nur gelesen und nichts verändert.</p></div>
-            <div class="box"><h2>Nicht Teil der Prüfung</h2><ul class="small">{{string.Concat(Grenzen.NichtTeilDerPruefung.Select(g => $"<li>{E(g)}</li>"))}}</ul></div>
-            {{RenderTable(result.Tables.FirstOrDefault(t => t.Name == Roadmap.TableName), "Fahrplan: was ist wann zu tun?")}}
-            <div class="box"><h2>Befunde</h2><table><tr><th>Bewertung</th><th>Bereich</th><th>Objekt</th><th>Prüfung</th><th>Wert</th><th>Quantensicher</th><th>Empfehlung</th></tr>
+            <div class="box"><h2>{{(en ? "In brief" : "Kurz erklärt")}}</h2><p class="small">
+            {{(en ? KurzEn : KurzDe)}}</p></div>
+            <div class="box"><h2>{{(en ? "Not part of the check" : "Nicht Teil der Prüfung")}}</h2><ul class="small">{{string.Concat(Grenzen.NichtTeilDerPruefung.Select(g => $"<li>{E(g)}</li>"))}}</ul></div>
+            {{RenderTable(result.Tables.FirstOrDefault(t => t.Name == Roadmap.TableName), en ? "Roadmap: what needs to be done when?" : "Fahrplan: was ist wann zu tun?")}}
+            <div class="box"><h2>{{(en ? "Findings" : "Befunde")}}</h2><table><tr>{{string.Concat(BefundSpalten.Select(c => $"<th>{E(c)}</th>"))}}</tr>
             """);
         foreach (var f in result.Findings)
         {
@@ -220,11 +265,14 @@ public static class HtmlExporter
         }
         sb.Append("</table></div>");
 
-        foreach (var t in result.Tables.Where(t => t.Name is not "Zertifikate" and not Roadmap.TableName))
+        // Detailtabelle der Zertifikate (zu lang) und Fahrplan (steht schon oben) nicht noch einmal
+        foreach (var t in result.Tables.Where(t => t.Name != IssuedInspector.DetailTabelle && t.Name != Roadmap.TableName))
         {
             sb.Append(RenderTable(t, t.Name));
         }
-        sb.Append("<p class=\"small\">Erstellt mit MVC PQC-Check – MVC Computertechnik. Nur lesende Prüfung.</p></main></body></html>");
+        sb.Append(en
+            ? "<p class=\"small\">Created with MVC PQC-Check – MVC Computertechnik. Read-only check.</p></main></body></html>"
+            : "<p class=\"small\">Erstellt mit MVC PQC-Check – MVC Computertechnik. Nur lesende Prüfung.</p></main></body></html>");
         return sb.ToString();
     }
 }

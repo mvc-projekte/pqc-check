@@ -38,7 +38,15 @@ internal sealed record TemplateAcl(
 
 internal static class TemplateInspector
 {
-    private const string B = Bereich.Vorlagen;
+    private static string B => Bereich.Vorlagen;
+
+    // Prüfungstexte, die auch mit der Endung „– Gruppe prüfen“ vorkommen
+    private static string Esc1Text => L.T("Antragsteller wählt Namen selbst + Anmeldung möglich (ESC1)", "Enrollee supplies subject + logon possible (ESC1)");
+    private static string Esc2Text => L.T("Beliebiger Verwendungszweck (ESC2)", "Any purpose (ESC2)");
+    private static string MitGruppePruefen(string text) => $"{text} – {Texte.GruppePruefen}";
+    private static string DuerfenRegistrieren(IEnumerable<string> namen) => L.T($"registrieren dürfen: {string.Join(", ", namen)}", $"may enroll: {string.Join(", ", namen)}");
+    private static string Schreibrechte(IEnumerable<string> namen) => L.T($"Schreibrechte: {string.Join(", ", namen)}", $"Write permissions: {string.Join(", ", namen)}");
+    private static string JaNein(bool b) => b ? L.T("Ja", "Yes") : L.T("Nein", "No");
 
     private static readonly Guid GuidEnroll = new("0e10c968-78fb-11d2-90d4-00c04f79dc55");
     private static readonly Guid GuidAutoEnroll = new("a05b8cc2-17bc-4802-a710-e7c15ab866a2");
@@ -85,7 +93,7 @@ internal static class TemplateInspector
             try { list.Add(((SecurityIdentifier)new NTAccount(e).Translate(typeof(SecurityIdentifier))).Value); }
             catch
             {
-                log($"WARNUNG: Gruppe „{e}“ aus dem Profil nicht gefunden – wird nicht berücksichtigt");
+                log(L.T($"WARNUNG: Gruppe „{e}“ aus dem Profil nicht gefunden – wird nicht berücksichtigt", $"WARNING: group “{e}” from the profile not found – not taken into account"));
                 nichtGefunden.Add(e);
             }
         }
@@ -95,8 +103,10 @@ internal static class TemplateInspector
     public static TemplateInventory Run(AdContext ctx, IReadOnlyList<CaInfo> cas, IReadOnlyCollection<string> grosseGruppen, Action<string> log)
     {
         var findings = new List<Finding>();
-        var table = new ReportTable("Vorlagen", "Vorlage", "Anzeigename", "Veröffentlicht", "Auf CA", "Version", "Verfahren", "Min. Bit", "Hash",
-            "Zweck", "Name durch Antragsteller", "Genehmigung", "Registrieren dürfen (normale Benutzer)", "Bewertung");
+        var table = new ReportTable(L.T("Vorlagen", "Templates"), L.T("Vorlage", "Template"), L.T("Anzeigename", "Display name"), L.T("Veröffentlicht", "Published"),
+            L.T("Auf CA", "On CA"), "Version", L.T("Verfahren", "Algorithm"), L.T("Min. Bit", "Min. bits"), "Hash",
+            L.T("Zweck", "Purpose"), L.T("Name durch Antragsteller", "Name supplied by enrollee"), L.T("Genehmigung", "Approval"),
+            L.T("Registrieren dürfen (normale Benutzer)", "May enroll (normal users)"), L.T("Bewertung", "Rating"));
         var oidMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var assets = new List<CryptoAsset>();
 
@@ -110,7 +120,7 @@ internal static class TemplateInspector
             }
         }
 
-        log("Lese Zertifikatvorlagen inkl. Berechtigungen ...");
+        log(L.T("Lese Zertifikatvorlagen inkl. Berechtigungen ...", "Reading certificate templates incl. permissions ..."));
         var res = ctx.Search($"CN=Certificate Templates,{ctx.PkiBase}", "(objectClass=pKICertificateTemplate)",
         [
             "cn", "displayName", "msPKI-Template-Schema-Version", "msPKI-Minimal-Key-Size", "msPKI-RA-Application-Policies",
@@ -123,8 +133,9 @@ internal static class TemplateInspector
         if (nichtGefunden.Count > 0)
         {
             // Eine benannte große Gruppe, die nicht aufgelöst wird, würde ihre Befunde nur als „Gruppe prüfen“ statt als kritisch zeigen
-            findings.Add(new Finding(B, string.Join(", ", nichtGefunden), "Große Gruppen aus dem Profil auflösen", "nicht gefunden – diese Gruppen werden nicht wie Domänen-Benutzer bewertet",
-                Rating.NichtGeprueft, Empfehlung: @"Schreibweise (DOMÄNE\Gruppe) prüfen oder die SID eintragen."));
+            findings.Add(new Finding(B, string.Join(", ", nichtGefunden), L.T("Große Gruppen aus dem Profil auflösen", "Resolve large groups from the profile"),
+                L.T("nicht gefunden – diese Gruppen werden nicht wie Domänen-Benutzer bewertet", "not found – these groups are not rated like Domain Users"),
+                Rating.NichtGeprueft, Empfehlung: L.T(@"Schreibweise (DOMÄNE\Gruppe) prüfen oder die SID eintragen.", @"Check the spelling (DOMAIN\Group) or enter the SID.")));
         }
         var agentTemplates = new List<string>();
         var onBehalfTargets = new List<(string Obj, List<string> Enroll)>();
@@ -145,7 +156,7 @@ internal static class TemplateInspector
             var ekus = AdContext.Props(r, "pKIExtendedKeyUsage")
                 .Concat(AdContext.Props(r, "msPKI-Certificate-Application-Policy"))
                 .Select(o => o.ToString() ?? "").Where(s => s.Length > 0).Distinct().ToList();
-            var ekuText = ekus.Count == 0 ? "(kein Verwendungszweck = beliebig)" : string.Join(", ", ekus.Select(OidName));
+            var ekuText = ekus.Count == 0 ? L.T("(kein Verwendungszweck = beliebig)", "(no purpose = any)") : string.Join(", ", ekus.Select(OidName));
 
             var keyAlg = "RSA";
             var mAlg = Regex.Match(raPol, "msPKI-Asymmetric-Algorithm`PZPWSTR`([^`]+)");
@@ -175,8 +186,10 @@ internal static class TemplateInspector
             if (!acl.Lesbar)
             {
                 ratings.Add(Rating.NichtGeprueft);
-                findings.Add(new Finding(B, obj, "Berechtigungen der Vorlage lesen", "nicht lesbar – ESC1 bis ESC4 für diese Vorlage nicht geprüft", Rating.NichtGeprueft,
-                    Empfehlung: "Mit einem Konto mit Leserechten auf die Berechtigungen (Sicherheitsbeschreibung) der Vorlage erneut prüfen."));
+                findings.Add(new Finding(B, obj, L.T("Berechtigungen der Vorlage lesen", "Read template permissions"),
+                    L.T("nicht lesbar – ESC1 bis ESC4 für diese Vorlage nicht geprüft", "not readable – ESC1 to ESC4 not checked for this template"), Rating.NichtGeprueft,
+                    Empfehlung: L.T("Mit einem Konto mit Leserechten auf die Berechtigungen (Sicherheitsbeschreibung) der Vorlage erneut prüfen.",
+                        "Check again with an account that can read the template's permissions (security descriptor).")));
             }
 
             if (isPub)
@@ -184,41 +197,49 @@ internal static class TemplateInspector
                 var rt = KeyRater.Evaluate(keyShort, minKey, hashAlg, null, skipExpiry: true);
                 assets.Add(new CryptoAsset("algorithm", $"Vorlage {cn}", "AD CS Zertifikatvorlage", keyShort, minKey, hashAlg.Length > 0 ? hashAlg : null));
                 ratings.Add(rt.Bewertung);
-                findings.Add(new Finding(B, obj, "Schlüssel der ausgestellten Zertifikate",
-                    $"{keyShort}, mindestens {minKey} Bit{(hashAlg.Length > 0 ? $", Hash {hashAlg}" : "")}",
+                findings.Add(new Finding(B, obj, L.T("Schlüssel der ausgestellten Zertifikate", "Key of issued certificates"),
+                    L.T($"{keyShort}, mindestens {minKey} Bit{(hashAlg.Length > 0 ? $", Hash {hashAlg}" : "")}",
+                        $"{keyShort}, at least {minKey} bits{(hashAlg.Length > 0 ? $", hash {hashAlg}" : "")}"),
                     rt.Bewertung, rt.Quantensicher, rt.Empfehlung, rt.Begruendung));
 
                 if (schema < 3)
                 {
                     ratings.Add(Rating.Hinweis);
-                    findings.Add(new Finding(B, obj, "Vorlage für ML-DSA vorbereitet?", $"Vorlagen-Version {schema} (alter Kryptografie-Anbieter)",
+                    findings.Add(new Finding(B, obj, Texte.MlDsaVorlage,
+                        L.T($"Vorlagen-Version {schema} (alter Kryptografie-Anbieter)", $"Template version {schema} (legacy cryptographic provider)"),
                         Rating.Hinweis, QuantumSafe.Nein,
-                        "Für ML-DSA wird eine Kopie mit Kompatibilität ab Windows Server 2008 und Schlüsselspeicheranbieter (KSP) gebraucht."));
+                        L.T("Für ML-DSA wird eine Kopie mit Kompatibilität ab Windows Server 2008 und Schlüsselspeicheranbieter (KSP) gebraucht.",
+                            "ML-DSA requires a copy with compatibility from Windows Server 2008 onwards and a key storage provider (KSP).")));
                 }
 
                 if (suppliesSubject && hasClientEku && noGate && lowEnroll)
                 {
                     ratings.Add(Rating.Kritisch);
-                    findings.Add(new Finding(B, obj, "Antragsteller wählt Namen selbst + Anmeldung möglich (ESC1)",
-                        $"registrieren dürfen: {string.Join(", ", acl.Enroll)}", Rating.Kritisch,
-                        Empfehlung: "„Antragsteller liefert Namen“ abschalten, Genehmigung durch Zertifikatverwalter einschalten oder Registrierungsrecht auf eine kleine Gruppe beschränken.",
-                        Details: "Jeder dieser Benutzer kann sich ein Zertifikat für ein fremdes Konto (z. B. Domänen-Admin) ausstellen und sich damit anmelden."));
+                    findings.Add(new Finding(B, obj, Esc1Text,
+                        DuerfenRegistrieren(acl.Enroll), Rating.Kritisch,
+                        Empfehlung: L.T("„Antragsteller liefert Namen“ abschalten, Genehmigung durch Zertifikatverwalter einschalten oder Registrierungsrecht auf eine kleine Gruppe beschränken.",
+                            "Disable “Supply in the request”, enable CA certificate manager approval or restrict enroll permission to a small group."),
+                        Details: L.T("Jeder dieser Benutzer kann sich ein Zertifikat für ein fremdes Konto (z. B. Domänen-Admin) ausstellen und sich damit anmelden.",
+                            "Any of these users can obtain a certificate for another account (e.g. a domain admin) and log on with it.")));
                 }
                 else if (suppliesSubject && hasClientEku && noGate && otherEnroll)
                 {
                     ratings.Add(Rating.Handeln);
-                    findings.Add(new Finding(B, obj, "Antragsteller wählt Namen selbst + Anmeldung möglich (ESC1) – Gruppe prüfen",
-                        $"registrieren dürfen: {string.Join(", ", acl.EnrollPruefen)}", Rating.Handeln,
-                        Empfehlung: "Prüfen, wer Mitglied dieser Gruppen ist. Ist eine davon groß (z. B. alle Mitarbeiter), gilt der Befund als kritisch – dann im Profil unter „GrosseGruppen“ eintragen.",
-                        Details: "Wer registrieren darf, kann sich ein Zertifikat für ein fremdes Konto ausstellen und sich damit anmelden."));
+                    findings.Add(new Finding(B, obj, MitGruppePruefen(Esc1Text),
+                        DuerfenRegistrieren(acl.EnrollPruefen), Rating.Handeln,
+                        Empfehlung: L.T("Prüfen, wer Mitglied dieser Gruppen ist. Ist eine davon groß (z. B. alle Mitarbeiter), gilt der Befund als kritisch – dann im Profil unter „GrosseGruppen“ eintragen.",
+                            "Check who is a member of these groups. If one of them is large (e.g. all staff), the finding is critical – then add it to the profile under “GrosseGruppen”."),
+                        Details: L.T("Wer registrieren darf, kann sich ein Zertifikat für ein fremdes Konto ausstellen und sich damit anmelden.",
+                            "Anyone who may enroll can obtain a certificate for another account and log on with it.")));
                 }
                 else if (anyPurpose && noGate && (lowEnroll || otherEnroll))
                 {
                     var rate = lowEnroll ? Rating.Handeln : Rating.Hinweis;
                     ratings.Add(rate);
-                    findings.Add(new Finding(B, obj, lowEnroll ? "Beliebiger Verwendungszweck (ESC2)" : "Beliebiger Verwendungszweck (ESC2) – Gruppe prüfen",
-                        $"registrieren dürfen: {string.Join(", ", lowEnroll ? acl.Enroll : acl.EnrollPruefen)}", rate,
-                        Empfehlung: "Verwendungszweck auf das Nötige beschränken oder Registrierungsrecht einschränken."));
+                    findings.Add(new Finding(B, obj, lowEnroll ? Esc2Text : MitGruppePruefen(Esc2Text),
+                        DuerfenRegistrieren(lowEnroll ? acl.Enroll : acl.EnrollPruefen), rate,
+                        Empfehlung: L.T("Verwendungszweck auf das Nötige beschränken oder Registrierungsrecht einschränken.",
+                            "Restrict the purpose to what is needed or restrict enroll permission.")));
                 }
 
                 if (isAgent && noGate && (lowEnroll || otherEnroll))
@@ -226,9 +247,12 @@ internal static class TemplateInspector
                     var rate = lowEnroll ? Rating.Handeln : Rating.Hinweis;
                     ratings.Add(rate);
                     if (lowEnroll) agentTemplates.Add(obj);
-                    findings.Add(new Finding(B, obj, lowEnroll ? "Registrierungs-Agent für jeden (ESC3)" : "Registrierungs-Agent (ESC3) – Gruppe prüfen",
-                        $"registrieren dürfen: {string.Join(", ", lowEnroll ? acl.Enroll : acl.EnrollPruefen)}", rate,
-                        Empfehlung: "Registrierungs-Agent-Vorlagen nur für eine kleine, benannte Gruppe freigeben und Genehmigung einschalten."));
+                    findings.Add(new Finding(B, obj,
+                        lowEnroll ? L.T("Registrierungs-Agent für jeden (ESC3)", "Enrollment agent for everyone (ESC3)")
+                            : MitGruppePruefen(L.T("Registrierungs-Agent (ESC3)", "Enrollment agent (ESC3)")),
+                        DuerfenRegistrieren(lowEnroll ? acl.Enroll : acl.EnrollPruefen), rate,
+                        Empfehlung: L.T("Registrierungs-Agent-Vorlagen nur für eine kleine, benannte Gruppe freigeben und Genehmigung einschalten.",
+                            "Grant enrollment agent templates only to a small, named group and enable approval.")));
                 }
 
                 // Vorlagen mit beliebigem Zweck taugen ebenfalls als Agent-Zertifikat
@@ -239,37 +263,48 @@ internal static class TemplateInspector
             if (acl.Write.Count > 0)
             {
                 ratings.Add(Rating.Kritisch);
-                findings.Add(new Finding(B, obj, "Vorlage durch normale Benutzer änderbar (ESC4)",
-                    $"Schreibrechte: {string.Join(", ", acl.Write)}", Rating.Kritisch,
-                    Empfehlung: "Schreib- und Vollzugriffsrechte für diese Gruppen auf der Vorlage entfernen."));
+                findings.Add(new Finding(B, obj, L.T("Vorlage durch normale Benutzer änderbar (ESC4)", "Template modifiable by normal users (ESC4)"),
+                    Schreibrechte(acl.Write), Rating.Kritisch,
+                    Empfehlung: L.T("Schreib- und Vollzugriffsrechte für diese Gruppen auf der Vorlage entfernen.",
+                        "Remove write and full control permissions for these groups on the template.")));
             }
             if (acl.WritePruefen.Count > 0)
             {
                 ratings.Add(Rating.Handeln);
-                findings.Add(new Finding(B, obj, "Vorlage durch weitere Gruppen änderbar (ESC4) – Gruppe prüfen",
-                    $"Schreibrechte: {string.Join(", ", acl.WritePruefen)}", Rating.Handeln,
-                    Empfehlung: "Prüfen, ob diese Gruppen die Vorlage ändern müssen. Schreibrechte nur für PKI-Administratoren.",
-                    Details: "Wer eine Vorlage ändern darf, kann sie so umstellen, dass sie ESC1 ermöglicht."));
+                findings.Add(new Finding(B, obj, MitGruppePruefen(L.T("Vorlage durch weitere Gruppen änderbar (ESC4)", "Template modifiable by other groups (ESC4)")),
+                    Schreibrechte(acl.WritePruefen), Rating.Handeln,
+                    Empfehlung: L.T("Prüfen, ob diese Gruppen die Vorlage ändern müssen. Schreibrechte nur für PKI-Administratoren.",
+                        "Check whether these groups need to modify the template. Write permissions only for PKI administrators."),
+                    Details: L.T("Wer eine Vorlage ändern darf, kann sie so umstellen, dass sie ESC1 ermöglicht.",
+                        "Anyone who may modify a template can reconfigure it to allow ESC1.")));
             }
             if (acl.Lesbar && !acl.OwnerLesbar)
             {
                 ratings.Add(Rating.NichtGeprueft);
-                findings.Add(new Finding(B, obj, "Besitzer der Vorlage lesen", "nicht lesbar – Besitzer nicht geprüft", Rating.NichtGeprueft));
+                findings.Add(new Finding(B, obj, L.T("Besitzer der Vorlage lesen", "Read template owner"),
+                    L.T("nicht lesbar – Besitzer nicht geprüft", "not readable – owner not checked"), Rating.NichtGeprueft));
             }
             else if (acl.OwnerKind != PrincipalKind.Privilegiert)
             {
                 // Gruppe für jeden = kritisch; sonstiges Konto oder eigene Gruppe = Handeln (gleich wie ein Schreibrecht dieses Kontos)
                 var rate = acl.OwnerKind == PrincipalKind.Niedrig ? Rating.Kritisch : Rating.Handeln;
                 ratings.Add(rate);
-                findings.Add(new Finding(B, obj, acl.OwnerKind == PrincipalKind.Niedrig ? "Besitzer der Vorlage ist eine Gruppe für jeden (ESC4)" : "Besitzer der Vorlage ist keine bekannte Administratorgruppe (ESC4) – prüfen",
-                    $"Besitzer: {acl.Owner}", rate,
-                    Empfehlung: "Besitz der Vorlage an Domänen- oder Organisations-Admins übertragen.",
-                    Details: "Der Besitzer darf die Berechtigungen der Vorlage immer ändern – unabhängig von der Zugriffsliste."));
+                // Deutsch endet auf „– prüfen“ (zählt als ungeklärte Gruppe); Englisch deshalb auf „– review group“, damit Texte.IstGruppePruefen gleich zählt
+                findings.Add(new Finding(B, obj, acl.OwnerKind == PrincipalKind.Niedrig
+                        ? L.T("Besitzer der Vorlage ist eine Gruppe für jeden (ESC4)", "Template owner is a group for everyone (ESC4)")
+                        : L.T("Besitzer der Vorlage ist keine bekannte Administratorgruppe (ESC4) – prüfen", "Template owner is not a known administrator group (ESC4) – review group"),
+                    L.T($"Besitzer: {acl.Owner}", $"Owner: {acl.Owner}"), rate,
+                    Empfehlung: L.T("Besitz der Vorlage an Domänen- oder Organisations-Admins übertragen.",
+                        "Transfer ownership of the template to Domain Admins or Enterprise Admins."),
+                    Details: L.T("Der Besitzer darf die Berechtigungen der Vorlage immer ändern – unabhängig von der Zugriffsliste.",
+                        "The owner can always change the template's permissions – regardless of the access list.")));
             }
 
-            table.Add(cn, display, isPub ? "Ja" : "Nein", isPub ? string.Join(", ", pubOn!) : "", schema, keyShort, minKey, hashAlg,
-                ekuText, suppliesSubject ? "Ja" : "Nein", needsApproval ? "Ja" : "Nein",
-                string.Join(", ", acl.Enroll) + (acl.EnrollPruefen.Count > 0 ? $"{(acl.Enroll.Count > 0 ? " · " : "")}prüfen: {string.Join(", ", acl.EnrollPruefen)}" : ""),
+            table.Add(cn, display, JaNein(isPub), isPub ? string.Join(", ", pubOn!) : "", schema, keyShort, minKey, hashAlg,
+                ekuText, JaNein(suppliesSubject), JaNein(needsApproval),
+                string.Join(", ", acl.Enroll) + (acl.EnrollPruefen.Count > 0
+                    ? $"{(acl.Enroll.Count > 0 ? " · " : "")}{L.T("prüfen", "review")}: {string.Join(", ", acl.EnrollPruefen)}"
+                    : ""),
                 ratings.MaxRating().Text());
         }
 
@@ -279,14 +314,17 @@ internal static class TemplateInspector
             foreach (var (o, enroll) in onBehalfTargets)
             {
                 // Vollständige Kette (Agent-Vorlage und Zielvorlage für jeden) wirkt wie ESC1
-                findings.Add(new Finding(B, o, "Antrag im Namen anderer möglich (ESC3, Bedingung 2)",
-                    $"registrieren dürfen: {string.Join(", ", enroll)} · Agent-Vorlage: {string.Join(", ", agentTemplates)}", Rating.Kritisch,
-                    Empfehlung: "Agent-Vorlage einschränken (siehe ESC3) oder an der CA Einschränkungen für Registrierungs-Agenten festlegen.",
-                    Details: "Mit einem Agent-Zertifikat aus der offenen Agent-Vorlage kann jeder über diese Vorlage Zertifikate im Namen anderer Benutzer beantragen. Einschränkungen für Registrierungs-Agenten an der CA werden nicht geprüft."));
+                findings.Add(new Finding(B, o, L.T("Antrag im Namen anderer möglich (ESC3, Bedingung 2)", "Request on behalf of others possible (ESC3, condition 2)"),
+                    L.T($"registrieren dürfen: {string.Join(", ", enroll)} · Agent-Vorlage: {string.Join(", ", agentTemplates)}",
+                        $"may enroll: {string.Join(", ", enroll)} · agent template: {string.Join(", ", agentTemplates)}"), Rating.Kritisch,
+                    Empfehlung: L.T("Agent-Vorlage einschränken (siehe ESC3) oder an der CA Einschränkungen für Registrierungs-Agenten festlegen.",
+                        "Restrict the agent template (see ESC3) or configure enrollment agent restrictions on the CA."),
+                    Details: L.T("Mit einem Agent-Zertifikat aus der offenen Agent-Vorlage kann jeder über diese Vorlage Zertifikate im Namen anderer Benutzer beantragen. Einschränkungen für Registrierungs-Agenten an der CA werden nicht geprüft.",
+                        "With an agent certificate from the open agent template, anyone can request certificates on behalf of other users via this template. Enrollment agent restrictions on the CA are not checked.")));
             }
         }
 
-        log($"{table.Rows.Count} Vorlagen gelesen, davon {published.Count} veröffentlicht");
+        log(L.T($"{table.Rows.Count} Vorlagen gelesen, davon {published.Count} veröffentlicht", $"{table.Rows.Count} templates read, {published.Count} of them published"));
         return new TemplateInventory(findings, table, oidMap, assets);
     }
 
@@ -318,8 +356,9 @@ internal static class TemplateInspector
         if (raw.DiscretionaryAcl is null)
         {
             // Vorhandene, aber leere (NULL-)Zugriffsliste: jeder hat Vollzugriff
-            write.Add("Jeder (keine Zugriffsliste = Vollzugriff)");
-            enroll.Add("Jeder (keine Zugriffsliste = Vollzugriff)");
+            var jeder = L.T("Jeder (keine Zugriffsliste = Vollzugriff)", "Everyone (no access list = full control)");
+            write.Add(jeder);
+            enroll.Add(jeder);
             return new TemplateAcl(enroll, write, enrollCheck, writeCheck, owner, ownerKind, OwnerLesbar: ownerLesbar);
         }
 
@@ -354,7 +393,7 @@ internal static class TemplateInspector
                 && (rights & (ActiveDirectoryRights.WriteDacl | ActiveDirectoryRights.WriteOwner)) == 0)
             {
                 var attr = attributeName?.Invoke(rule.ObjectType) ?? rule.ObjectType.ToString();
-                label = $"{name} (nur {attr})";
+                label = L.T($"{name} (nur {attr})", $"{name} (only {attr})");
             }
 
             var w = kind == PrincipalKind.Niedrig ? write : writeCheck;
