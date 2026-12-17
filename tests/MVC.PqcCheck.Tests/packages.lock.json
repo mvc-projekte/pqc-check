@@ -60,8 +60,8 @@
       },
       "System.DirectoryServices": {
         "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "Ha5HTPMXz785jI5bC6OpmlerevzKallwOQzdSflTYL3mEZVwU13qcqSvqCf+7fCHqdRh7Ct0EJDr80BEBXzZ0Q=="
+        "resolved": "11.0.1",
+        "contentHash": "Iti5MeQa8sm7gac7QtWvMs3L1W/DUJqKqByEJUQdz/Qiv80sNSt9jKGh9BN0ooDlHxn5M+NY5DoMAjnPNmPWWg=="
       },
       "System.Management": {
         "type": "Transitive",
@@ -114,7 +114,7 @@
       "mvc.pqccheck.core": {
         "type": "Project",
         "dependencies": {
-          "System.DirectoryServices": "[10.0.0, )",
+          "System.DirectoryServices": "[11.0.1, )",
           "System.Management": "[10.0.0, )"
         }
       }
