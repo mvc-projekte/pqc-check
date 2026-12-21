@@ -6,7 +6,7 @@
 
 MVC PQC-Check reads which cryptography is in use in a Windows network: certification authority, certificate templates, Kerberos, TLS endpoints and the checking computer itself. The result is a report with today's weaknesses and a roadmap of what to migrate to quantum-safe algorithms by 2030.
 
-> **Status:** Version 0.5.0, early release. An earlier version was tried in a real environment. The corrections in version 0.4.0 have so far only been tested with synthetic data (made-up security descriptors, a TLS peer on the local machine, demo data). Feedback and bug reports are welcome as issues.
+> **Status:** Version 0.5.1, early release. An earlier version was tried in a real environment. The corrections in version 0.4.0 have so far only been tested with synthetic data (made-up security descriptors, a TLS peer on the local machine, demo data). Feedback and bug reports are welcome as issues.
 
 > **Read-only.** The program changes nothing in Active Directory, the certification authority, templates, certificates or the registry. It only writes the report to the chosen output folder.
 

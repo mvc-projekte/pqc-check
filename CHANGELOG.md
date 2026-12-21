@@ -1,6 +1,11 @@
 # Änderungen
 
-## 0.5.0 – 09.12.2026 (Englisch)
+## 0.5.1 – noch nicht veröffentlicht (Pakete)
+- **NuGet-Pakete:** `System.DirectoryServices` und `System.Management` (mit `System.CodeDom`) von 10.0.0 auf 10.0.16, den aktuellen Stand der .NET-10-Reihe (LTS); Lockdateien von Core, App und Tests nachgezogen. Die Prüfungen und Berichte sind unverändert
+- **Dependabot:** Sprünge auf eine neue Hauptversion der `System.*`-Pakete werden nicht mehr vorgeschlagen, solange das Projekt auf .NET 10 zielt
+- Datum von 0.5.0 berichtigt (veröffentlicht am 17.12.2026)
+
+## 0.5.0 – 17.12.2026 (Englisch)
 - **Englisch:** Oberfläche, Konsole und Hilfe, Startprüfung, Befunde und Empfehlungen, Fahrplan, Excel-, HTML- und CSV-Bericht gibt es jetzt auch auf Englisch. Standard ist die Anzeigesprache von Windows (Englisch nur bei englischem System, sonst Deutsch); umschalten mit `--sprache de|en` (auch `--language`) oder in der Oberfläche. Der Bericht wird in der Sprache geschrieben, in der die Prüfung lief
 - **Unverändert maschinenlesbar:** Dateinamen, JSON-Feldnamen und -Werte, CBOM, Profilfelder und Parameter sind in beiden Sprachen gleich
 - **README auf Englisch** als Startseite, deutsche Fassung in `README.de.md`; Sicherheitsbericht auch auf Englisch (`docs/SECURITY-REVIEW.md`), `SECURITY.md` zweisprachig
