@@ -6,7 +6,7 @@
 
 MVC PQC-Check liest aus, welche Verschlüsselung in einem Windows-Netzwerk eingesetzt wird: Zertifizierungsstelle, Zertifikatvorlagen, Kerberos, TLS-Endpunkte und der prüfende Rechner selbst. Das Ergebnis ist ein Bericht mit heutigen Schwachstellen und einem Fahrplan, was bis 2030 auf quantensichere Verfahren umzustellen ist.
 
-> **Status:** Version 0.5.0, frühe Fassung. Eine frühere Fassung wurde in einer echten Umgebung erprobt. Die Korrekturen der Fassung 0.4.0 sind bisher nur mit synthetischen Daten getestet (erfundene Sicherheitsbeschreibungen, TLS-Gegenstelle auf dem eigenen Rechner, Demodaten). Rückmeldungen und Fehlerberichte gern als Issue.
+> **Status:** Version 0.5.1, frühe Fassung. Eine frühere Fassung wurde in einer echten Umgebung erprobt. Die Korrekturen der Fassung 0.4.0 sind bisher nur mit synthetischen Daten getestet (erfundene Sicherheitsbeschreibungen, TLS-Gegenstelle auf dem eigenen Rechner, Demodaten). Rückmeldungen und Fehlerberichte gern als Issue.
 
 > **Nur lesend.** Das Programm ändert nichts an Active Directory, Zertifizierungsstelle, Vorlagen, Zertifikaten oder Registry. Es schreibt nur den Bericht in den gewählten Ausgabeordner.
 
